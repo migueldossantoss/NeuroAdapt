@@ -44,15 +44,23 @@ O `render.yaml` cria o serviço com Docker e pede a `GROQ_API_KEY`. Com `NEUROAD
 - a chave da IA fica só no servidor, e a IA começa desligada;
 - há limite de uso da IA por dia (`LIMITE_IA_DIA`) e por visitante (`LIMITE_IA_VISITANTE_HORA`).
 
+### Entradas
+
+| Quem | Conta | IA |
+|---|---|---|
+| Aluno | sem conta, nenhum dado pessoal pedido | desligada |
+| Responsável | Google, 18 anos ou mais | opcional |
+| Professor de apoio | Google, 18 anos ou mais | opcional |
+
 ### Login com o Google
 
 1. No [Google Cloud](https://console.cloud.google.com/auth/clients), crie um cliente OAuth do tipo Aplicativo da Web.
 2. Em URIs de redirecionamento autorizados, coloque `https://SEU-ENDERECO.onrender.com/auth/google/callback`.
 3. No Render, em Environment, preencha `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET`.
 
-Sem essas duas variáveis, a tela de entrada mostra "Continuar sem conta". O site usa só `openid`, `email` e `profile`, e a conta fica em um cookie assinado por até 12 horas.
+Sem essas duas variáveis, os adultos veem "Continuar sem conta". O site usa só `openid`, `email` e `profile`, e a conta fica em um cookie assinado por até 12 horas.
 
-É uma demonstração. Antes de usar com alunos ou pacientes, avalie a LGPD e os termos dos serviços usados.
+É uma demonstração. Antes de usar com alunos ou pacientes, avalie a LGPD, o ECA Digital (Lei 15.211/2025) e os termos dos serviços usados.
 
 ## Limites
 

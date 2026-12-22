@@ -697,6 +697,7 @@ h2,h3,h4,p{letter-spacing:inherit}h2{line-height:1.25;font-weight:700}
 .entrada form{display:grid;gap:12px}.papel{display:flex;gap:14px;align-items:center;border:1px solid var(--l);border-radius:12px;background:var(--p);padding:16px;cursor:pointer}.papel:has(:checked){border-color:var(--g2);background:color-mix(in srgb,var(--g) 16%,var(--p))}
 .papel svg.i{width:30px;height:30px}.papel b{display:block;font-size:18px}.papel small{color:var(--m);font-size:14.5px}.entrada input{width:20px;height:20px;accent-color:var(--g);flex:none}.maior{display:flex;gap:10px;align-items:center;padding:6px 2px;font-size:16px}
 .entrada form button{min-height:50px;font-size:17px}.alerta{border-color:#f59e0b;color:var(--t)}.conta{max-width:150px;overflow:hidden}
+button.papel{width:100%;text-align:left;justify-content:flex-start;white-space:normal;font-weight:400;min-height:76px}.entrada form button.papel{font-size:16px}button.papel:hover{border-color:var(--g2)}
 '''
 LOGO = ('<svg viewBox="0 0 30 30"><rect width="30" height="30" rx="6" fill="#5f9e7e"/><path d="M8 21.5V9.5q0-1.5 1.2-.4l11.6 11.8q1.2 1.1 1.2-.4V8.5" '
         'fill="none" stroke="#10150f" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>')
@@ -780,10 +781,11 @@ u.onstart=()=>m(true);u.onend=u.onerror=()=>m(false);speechSynthesis.speak(u)})'
 
 # ---------------------------------------------------------------- entrada (só na internet)
 FONTES = '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;700;800&family=Atkinson+Hyperlegible+Mono:wght@400;600&family=JetBrains+Mono:wght@400;600&family=Fraunces:opsz,wght@9..144,600;9..144,700&display=swap">'
-PAPEIS = {'responsavel': ('Sou responsável', 'Mãe, pai, professor ou terapeuta. Você preenche o hiperfoco e lê a história junto com quem ainda não sabe ler.', 'users'),
-          'eu': ('Vou usar para mim', 'Sei ler e quero adaptar os meus próprios textos.', 'user')}
+ADULTOS = {'responsavel': ('Sou responsável', 'Mãe, pai ou outro adulto da família. Também serve para adaptar os seus próprios textos.', 'users'),
+           'apoio': ('Sou professor de apoio', 'Professor de apoio, do atendimento especializado ou da turma. Prepare o texto e leia junto com o aluno.', 'school')}
+PAPEIS = {**ADULTOS, 'aluno': ('Sou aluno', 'Entre sem conta. Não pedimos nome nem e-mail.', 'user')}
 AVISOS = {'cancelado': 'A entrada com o Google foi cancelada.', 'expirou': 'A entrada demorou demais ou foi aberta em outra aba. Tente de novo.',
-          'google': 'O Google não confirmou a conta. Tente de novo.', 'idade': 'Para entrar, é preciso ter 18 anos ou mais. Peça ajuda a um responsável.'}
+          'google': 'O Google não confirmou a conta. Tente de novo.', 'idade': 'Responsável e professor precisam ter 18 anos ou mais. Se você é aluno, use a entrada de aluno.'}
 
 
 def conta_de(request):
@@ -819,9 +821,9 @@ def rotas_de_entrada():
     def ir(request: Request, papel: str = '', adulto: str = ''):
         if papel not in PAPEIS:
             return RedirectResponse('/entrar', 303)
-        if adulto != '1':
+        if papel in ADULTOS and adulto != '1':
             return RedirectResponse('/entrar?aviso=idade', 303)
-        if not TEM_GOOGLE:
+        if papel == 'aluno' or not TEM_GOOGLE:
             ip = request.headers.get('x-forwarded-for', '').split(',')[0].strip() or (request.client.host if request.client else '')
             abrir_conta(request, papel, 'ip:' + SAL.hex() + ip)
             return RedirectResponse('/', 303)
@@ -849,7 +851,8 @@ def rotas_de_entrada():
     @app.get('/papel/{papel}')
     def mudar_papel(request: Request, papel: str):
         c = conta_de(request)
-        if c and papel in PAPEIS:
+        # Aluno só vira adulto saindo e entrando de novo.
+        if c and c['papel'] in ADULTOS and papel in ADULTOS:
             request.session['conta'] = dict(c, papel=papel)
         return RedirectResponse('/', 303)
 
@@ -868,17 +871,20 @@ def entrar(request: Request, aviso: str = ''):
     ui.dark_mode(True)
     ui.query('body').classes('escuro')
     botao_txt = 'Entrar com o Google' if TEM_GOOGLE else 'Continuar sem conta'
-    papeis = ''.join(f'<label class="papel"><input type="radio" name="papel" value="{k}" required {"checked" if k == "responsavel" else ""}>{ic(i)}<span><b>{n}</b><small>{d}</small></span></label>' for k, (n, d, i) in PAPEIS.items())
+    papeis = ''.join(f'<label class="papel"><input type="radio" name="papel" value="{k}" required {"checked" if k == "responsavel" else ""}>{ic(i)}<span><b>{n}</b><small>{d}</small></span></label>' for k, (n, d, i) in ADULTOS.items())
+    n, d, i = PAPEIS['aluno']
     with caixa('entrada', 'main'):
         peca('div', LOGO + 'NeuroAdapt', 'marca')
         peca('h1', 'Quem vai usar?')
         if aviso in AVISOS:
             peca('div', AVISOS[aviso], 'aviso alerta', role='alert')
+        peca('form', f'<input type="hidden" name="papel" value="aluno"><button class="papel" type="submit">{ic(i)}<span><b>{n}</b><small>{d}</small></span></button>', action='/entrar/ir', method='get')
+        peca('h2', 'Adultos')
         peca('form', papeis + '<label class="maior"><input type="checkbox" name="adulto" value="1" required><span>Tenho 18 anos ou mais.</span></label>'
              f'<button class="verde" type="submit">{botao_txt}</button>', action='/entrar/ir', method='get')
         if not TEM_GOOGLE:
             peca('p', 'O login com o Google ainda não foi configurado neste site.', 'sub')
-        peca('p', 'Tem menos de 18 anos? Peça a um responsável para entrar com você. <a href="/privacidade">Como cuidamos dos dados</a>', 'sub')
+        peca('p', '<a href="/privacidade">Como cuidamos dos dados</a>', 'sub')
 
 
 @ui.page('/privacidade', title='Privacidade no NeuroAdapt')
@@ -890,7 +896,8 @@ def privacidade():
     with caixa('entrada', 'main'):
         peca('div', LOGO + 'NeuroAdapt', 'marca')
         peca('h1', 'Como cuidamos dos dados')
-        for t, d in (('Conta Google', 'Recebemos do Google o seu nome, o seu e-mail e um código da conta. Eles ficam em um cookie no seu navegador por até 12 horas, só para manter você conectado. Não vemos a sua senha, os seus e-mails nem os seus arquivos.'),
+        for t, d in (('Aluno', 'Entra sem conta. Não pedimos nome nem e-mail, e a IA fica desligada.'),
+                     ('Conta Google, só para adultos', 'Recebemos do Google o seu nome, o seu e-mail e um código da conta. Eles ficam em um cookie no seu navegador por até 12 horas, só para manter você conectado. Não vemos a sua senha, os seus e-mails nem os seus arquivos.'),
                      ('Textos, nomes e hiperfoco', 'Ficam só na memória enquanto a página está aberta. Não são gravados pelo NeuroAdapt.'),
                      ('IA', 'Vem desligada. Se você ligar, o texto e o hiperfoco são enviados ao Groq. O que estiver no campo Nome não é enviado.'),
                      ('Imagens', 'Palavras soltas do texto são enviadas ao ARASAAC para buscar os desenhos.'),
@@ -919,7 +926,8 @@ async def pagina(request: Request):
     if ONLINE and not conta:
         return RedirectResponse('/entrar', 303)
     S = ler_dados()
-    if conta and conta['papel'] == 'responsavel':
+    aluno = bool(conta and conta['papel'] == 'aluno')
+    if conta and not aluno:
         S.update(le=False, vista='historia')
     M = dict(area='adaptar', r=None, h=None, pag=0, passo=0, slide=0, feitos=set(), modelo=None, modelos=[], conversa=[], ocupado=False, camera=False, baixando=False, avisou=False, chave_img=None, frase='Olá! Eu uso Libras.', vez=0)
 
@@ -1025,15 +1033,13 @@ async def pagina(request: Request):
 
     async def trocar_perfil(p):
         S['perfil'] = p
-        S['vista'] = 'historia' if p == 'tea' and not S['le'] else 'adaptado'
+        S['vista'] = ('imagens' if aluno else 'historia') if p == 'tea' and not S['le'] else 'adaptado'
         aparencia()
         await adaptar()
 
     async def trocar_leitura(v):
-        if not v and conta and conta['papel'] != 'responsavel':
-            return so_responsavel.open()
         S['le'] = v
-        S['vista'] = 'adaptado' if v else ('historia' if S['perfil'] == 'tea' else 'imagens')
+        S['vista'] = 'adaptado' if v else ('historia' if S['perfil'] == 'tea' and not aluno else 'imagens')
         salvar()
         tudo()
         if not v and S['perfil'] == 'tea' and S['foco'].strip() and M['r'] and not M['h']:
@@ -1117,7 +1123,7 @@ async def pagina(request: Request):
             botao('', abrir_motor, 'brain', 'quad', aria_label='Escolher quem adapta: regras ou IA')
             botao('Acessibilidade', acess.open, 'person-standing', 'verde')
             if conta:
-                botao(conta['nome'] or 'Conta', janela_conta.open, 'user', 'conta', aria_label='Minha conta')
+                botao(conta['nome'] or ('Aluno' if aluno else 'Conta'), janela_conta.open, 'user', 'conta', aria_label='Minha conta')
 
     @ui.refreshable
     def perfis():
@@ -1171,8 +1177,8 @@ async def pagina(request: Request):
             contagem()
             if ONLINE:
                 with caixa('aviso demo'):
-                    peca('div', '<b>Demonstração, para uso por um adulto.</b> Não cole nomes, CPF, telefone, endereço nem diagnóstico. Os textos não ficam salvos: ao fechar a página, eles somem.')
-                    if CHAVE_SERVIDOR:
+                    peca('div', '<b>Demonstração.</b> Não cole nomes, CPF, telefone, endereço nem diagnóstico. Os textos não ficam salvos: ao fechar a página, eles somem.')
+                    if CHAVE_SERVIDOR and not aluno:
                         ui.switch('Usar IA (envia o texto e o hiperfoco ao Groq)', value=bool(M['modelo']), on_change=lambda ev: trocar_ia(ev.value))
             with caixa('linha'):
                 botao('Limpar', lambda: usar_texto(''), 'trash')
@@ -1205,10 +1211,11 @@ async def pagina(request: Request):
                         botao(b, lambda fn=fn: fn(False), aria_pressed=str(not atual).lower())
             if not historia:
                 return
-            peca('p', 'Mãe, pai ou responsável: escreva o hiperfoco. A história vai explicar o texto usando esse interesse.', 'sub')
+            peca('p', 'Escreva do que você mais gosta, ou peça ajuda a um adulto. A história vai usar isso para explicar o texto.' if aluno else 'Responsável ou professor de apoio: escreva o hiperfoco. A história vai explicar o texto usando esse interesse.', 'sub')
             with caixa('campos'):
-                campo('Hiperfoco', S['foco'], lambda ev: S.update(foco=ev.value or ''), 'Capitão América').on('keydown.enter', contar)
-                campo('Nome da pessoa (opcional)', S['nome'], lambda ev: S.update(nome=ev.value or ''))
+                campo('Do que você gosta' if aluno else 'Hiperfoco', S['foco'], lambda ev: S.update(foco=ev.value or ''), 'Capitão América').on('keydown.enter', contar)
+                if not aluno:
+                    campo('Nome da pessoa (opcional)', S['nome'], lambda ev: S.update(nome=ev.value or ''), 'Só o primeiro nome')
                 ui.select({True: 'É um personagem', False: 'É um assunto'}, value=S['personagem'], label='Tipo', on_change=lambda ev: S.update(personagem=ev.value)).props('outlined dense stack-label').classes('campo')
                 botao('Contar a história', contar, 'book-heart', 'verde')
 
@@ -1216,7 +1223,7 @@ async def pagina(request: Request):
         """Verbal: perguntas para conversar. Não verbal: prancha de comunicação."""
         r = M['r']
         if S['verbal']:
-            pg = ['O que ' + (M['h'] and S['personagem'] and S['foco'].strip() or 'a pessoa') + ' precisa fazer?' if r['acoes'] else 'Qual parte você mais gostou?']
+            pg = ['O que é preciso fazer?' if r['acoes'] else 'Qual parte você mais gostou?']
             pg += ['Quando isso acontece?'] if r['quando'] != SEM_DATA else []
             pg += ['Você tem alguma dúvida?']
             peca('div', '<h4>Para conversar</h4>' + ''.join(f'<p>{e(p)}</p>' for p in pg), 'bl')
@@ -1574,19 +1581,14 @@ async def pagina(request: Request):
             S[k] = ev.value
             aparencia()
         return f
-    with ui.dialog() as so_responsavel, caixa('janela'):
-        peca('h2', 'Chame um responsável')
-        peca('p', 'Quando a pessoa não sabe ler, quem usa esta parte é a mãe, o pai, o professor ou o terapeuta. Ele escreve o hiperfoco e lê a história junto.')
-        with caixa('linha'):
-            botao('Sou o responsável', lambda: ui.navigate.to('/papel/responsavel'), 'users', 'verde')
-            botao('Voltar', so_responsavel.close)
     with ui.dialog() as janela_conta, caixa('janela'):
         if conta:
-            peca('h2', e(conta['nome'] or 'Sem conta'))
+            peca('h2', e(conta['nome'] or 'Você entrou sem conta'))
             peca('p', (e(conta['email']) + '<br>' if conta['email'] else '') + PAPEIS[conta['papel']][0], 'sub')
-            outro = 'eu' if conta['papel'] == 'responsavel' else 'responsavel'
+            outro = 'apoio' if conta['papel'] == 'responsavel' else 'responsavel'
             with caixa('linha'):
-                botao('Mudar para: ' + PAPEIS[outro][0], lambda: ui.navigate.to('/papel/' + outro))
+                if not aluno:
+                    botao('Mudar para: ' + PAPEIS[outro][0], lambda: ui.navigate.to('/papel/' + outro))
                 botao('Sair', lambda: ui.navigate.to('/sair'))
                 botao('Fechar', janela_conta.close, classe='verde')
     with ui.dialog() as acess, caixa('janela'):
@@ -1630,9 +1632,11 @@ async def pagina(request: Request):
             S['chave'] = ''
             usar('')
         peca('h2', 'Quem adapta e escreve a história')
-        opcoes = {'': 'Regras prontas, sem IA', **(MODELOS_GROQ if S['chave'] else {}), **{m: 'IA neste computador: ' + m for m in M['modelos']}}
+        opcoes = {'': 'Regras prontas, sem IA', **(MODELOS_GROQ if S['chave'] and not aluno else {}), **{m: 'IA neste computador: ' + m for m in M['modelos']}}
         ui.radio(opcoes, value=M['modelo'] if M['modelo'] in opcoes else '', on_change=lambda ev: usar(ev.value))
-        if S['chave']:
+        if aluno:
+            peca('div', 'Na entrada de aluno, a IA fica desligada. Nenhum texto é enviado para ela.', 'aviso')
+        elif S['chave']:
             peca('div', 'Com o Groq, o texto colado e o hiperfoco vão pela internet. O nome escrito no campo Nome não vai. Retire do texto outros nomes, CPF, telefone e diagnóstico.', 'aviso')
             if not ONLINE:
                 botao('Apagar a chave', apagar, 'trash')
@@ -1650,7 +1654,7 @@ async def pagina(request: Request):
 
     def escolher_modelo():
         m = S['modelo']
-        M['modelo'] = m if m and (S['chave'] if m.startswith('groq:') else True) else None
+        M['modelo'] = m if m and not aluno and (S['chave'] if m.startswith('groq:') else True) else None
 
     async def procurar():
         M['modelos'] = [] if ONLINE else await run.io_bound(modelos_ollama)
@@ -1688,7 +1692,7 @@ async def pagina(request: Request):
     aparencia()
     M['r'] = completar(adaptar_regras(S['texto']), S['texto']) if S['texto'].strip() else None
     if S['perfil'] == 'tea' and not S['le']:
-        S['vista'] = 'historia'
+        S['vista'] = 'imagens' if aluno else 'historia'
     if M['r'] and S['foco'].strip() and S['vista'] == 'historia':
         M['h'] = historia_regras(M['r'], S['foco'].strip(), S['personagem'], S['nome'].strip())
         M['h']['falta'], M['h']['demais'] = conferir(M['r']['original'], M['h']['paginas'])
