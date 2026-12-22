@@ -49,3 +49,11 @@ test('supervisor aplica backoff, ignora duplicatas e cancela no shutdown', () =>
   assert.equal(morto, true);
   assert.equal(chamadas.length, 2);
 });
+
+test('diagnóstico inicial não imprime segredos nem stack', async () => {
+  const { diagnosticoInicial } = await import('../src/falha-inicial.js');
+  const erro = Object.assign(Error('postgres://user:segredo@host/db'), {code: '28P01'});
+  assert.deepEqual(diagnosticoInicial(erro), {evento:'falha_inicializacao',codigo:'28P01',categoria:'nao_classificada'});
+  assert.equal(diagnosticoInicial(Error('timeout exceeded when trying to connect')).categoria,'tempo_conexao');
+  assert.equal(diagnosticoInicial(Error('Parâmetro de conexão não permitido com TLS obrigatório.')).categoria,'parametro_tls');
+});
