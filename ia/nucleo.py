@@ -284,7 +284,7 @@ def completar(r, t):
         r['titulo'] = re.sub(r'\s+\S*$', '', p[:61]) + '…' if len(p) > 60 else p.rstrip('.')
     total, falta = len(fatos(t)), faltando(t, todo)
     return dict(r, original=t, g0=gulpease(t), g1=gulpease(' '.join(r['frases'])), falta=falta,
-                preservado=round(100 * (total - len(falta)) / total) if total else 100,
+                totalMarcadores=total, preservado=round(100 * (total - len(falta)) / total) if total else 100,
                 expr=[x for x in EXPRESSOES if re.search(x[0], t, re.I)])
 
 

@@ -11,7 +11,9 @@ function carregarVisao() {
   return moduloVisao;
 }
 async function ir(k) { const vez = ++navegacao; const a = vale().find(x => x[0] === k) || AREAS[0]; calar(); if (area === 'libras') desligar(); area = a[0]; if (location.hash.slice(1) !== area) history.replaceState(null, '', '#' + area);
-  $('areas').innerHTML = vale().map(([k, n, i]) => `<li class="nav-item"><button class="nav-link ${k === area ? 'active' : ''}" data-a="${k}" ${k === area ? 'aria-current="page"' : ''}>${ic(i)}${n}</button></li>`).join(''); bootstrap.Offcanvas.getInstance($('menu'))?.hide(); if (area === 'libras') {
+  $('areas').innerHTML = vale().map(([k, n, i]) => `<li class="nav-item"><button class="nav-link ${k === area ? 'active' : ''}" data-a="${k}" ${k === area ? 'aria-current="page"' : ''}>${ic(i)}${n}</button></li>`).join(''); const menu = $('menu');
+  if (menu.classList.contains('show')) menu.addEventListener('hidden.bs.offcanvas', () => { if(vez === navegacao) requestAnimationFrame(() => $('tela').focus({preventScroll:true})); }, {once:true});
+  bootstrap.Offcanvas.getInstance(menu)?.hide(); if (area === 'libras') {
     $('tela').textContent = 'Carregando a câmera Libras…';
     try { await carregarVisao(); } catch {
       if (vez === navegacao) { $('tela').textContent = 'Não foi possível carregar a câmera.'; aviso('Tente abrir a câmera novamente.'); }
@@ -19,12 +21,13 @@ async function ir(k) { const vez = ++navegacao; const a = vale().find(x => x[0] 
     }
     if (vez !== navegacao) return;
   }
-  a[3]($('tela')); }
+  a[3]($('tela')); if (vez === navegacao && vez > 1) $('tela').focus({preventScroll:true}); }
 function acoes() { $('acoes').innerHTML = `<button class="btn btn-linha" id="aTema" aria-label="Trocar o tema">${ic(ap.tema === 'dark' ? 'moon' : 'sun')}</button><button class="btn btn-linha" id="aAc" aria-label="Acessibilidade">${ic('person-standing')}</button>${S.conta ? `<button class="btn btn-linha" id="aConta" aria-label="Minha conta">${ic('user')}<span class="d-none d-md-inline">${e(S.conta.nome.split(' ')[0])}</span></button>` : `<a class="btn btn-linha" href="/" aria-label="Entrada">${ic('log-in')}<span class="d-none d-md-inline">Entrada</span></a>`}<button class="btn btn-linha d-xl-none" data-bs-toggle="offcanvas" data-bs-target="#menu" aria-label="Abrir menu">${ic('menu')}</button>`;
-  $('aTema').onclick = () => { ap.tema = ap.tema === 'dark' ? 'light' : 'dark'; aparencia(); acoes(); }; $('aAc').onclick = telaAcess; if (S.conta) $('aConta').onclick = telaConta; }
+  $('aTema').onclick = () => { ap.tema = ap.tema === 'dark' ? 'light' : 'dark'; aparencia(); acoes(); $('aTema').focus(); }; $('aAc').onclick = telaAcess; if (S.conta) $('aConta').onclick = telaConta; }
+document.querySelector('.atalho').onclick = ev => { ev.preventDefault(); $('tela').focus(); $('tela').scrollIntoView({block:'start'}); };
 $('areas').onclick = ev => { const b = ev.target.closest('[data-a]'); if (b) ir(b.dataset.a); };
 addEventListener('ir', ev => ir(ev.detail)); addEventListener('hashchange', () => { if (location.hash.slice(1) !== area) ir(location.hash.slice(1)); });
-addEventListener('keydown', ev => { if (area === 'apresentacao' && !/INPUT|TEXTAREA/.test(ev.target.tagName)) { if (ev.key === 'ArrowRight') $('prox')?.click(); if (ev.key === 'ArrowLeft') $('ant')?.click(); } });
+addEventListener('keydown', ev => { if (area === 'apresentacao' && !/INPUT|TEXTAREA|SELECT/.test(ev.target.tagName) && !ev.target.isContentEditable && !$('janela').classList.contains('show') && !$('cinema').firstChild) { if (ev.key === 'ArrowRight') { ev.preventDefault(); $('prox')?.click(); } if (ev.key === 'ArrowLeft') { ev.preventDefault(); $('ant')?.click(); } } });
 addEventListener('pagehide', () => { calar(); desligar(); });
 try { S.conta = (await api('GET', '/eu')).conta; if (S.conta) S.alunos = await api('GET', '/perfis'); } catch (x) { aviso(x.message); }
 acoes(); ir(location.hash.slice(1));

@@ -126,3 +126,29 @@ def test_buscas_concorrentes_nao_duplicam_termo(monkeypatch, tmp_path):
     assert vistos == ['livro']
     assert (tmp_path / 'indice.json').exists()
     assert not (tmp_path / 'indice.tmp').exists()
+
+
+def test_indicadores_pedagogicos_seis_perfis_sem_rede(monkeypatch):
+    def proibido(*a, **k):
+        raise AssertionError('rede não autorizada')
+    monkeypatch.setattr(n, 'pedir', proibido)
+    monkeypatch.setattr(n, 'baixar', proibido)
+    texto = 'A reunião será em 14/02/2027 às 10h. Traga 3 livros. Se não entregar, ligue para a escola.'
+    for perfil in ('tea', 'tdah', 'dislexia', 'libras', 'visual', 'di'):
+        r = c.post('/adaptar', json={'texto':texto, 'perfil':perfil})
+        assert r.status_code == 200
+        d = r.json()
+        assert d['totalMarcadores'] >= 2
+        assert d['preservado'] == 100 and not d['falta']
+        assert '14/02/2027' in d['quando'] and '10h' in d['quando']
+        assert any('3 livros' in p for p in d['passos'])
+        assert 'ligue' in ' '.join(d['frases']).lower()
+        assert len(d['frases']) == len(d['glosas'])
+
+
+def test_indicador_sem_numeros_nao_afirma_validacao_semantica():
+    r = c.post('/adaptar', json={'texto':'Leia o livro com calma.', 'perfil':'tea'}).json()
+    assert r['totalMarcadores'] == 0
+    # Campo legado permanece disponível; total zero distingue ausência de evidência numérica.
+    assert r['preservado'] == 100
+    assert n.faltando('Leve 12 livros.', 'Leve livros.') == ['12']

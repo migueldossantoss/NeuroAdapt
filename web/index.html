@@ -16,8 +16,8 @@
         <p class="suave">Entre sem conta. Não pedimos nome nem e-mail.</p>
         <form id="fCodigo" class="tw:my-6">
           <label class="form-label tw:font-bold" for="codigo">Código que o professor deu</label>
-          <input class="form-control form-control-lg mono tw:uppercase" id="codigo" placeholder="AZUL-GATO-1234" autocomplete="off" autocapitalize="characters" maxlength="30" required>
-          <div class="invalid-feedback" id="erroCodigo"></div>
+          <input class="form-control form-control-lg mono tw:uppercase" id="codigo" aria-describedby="erroCodigo" placeholder="AZUL-GATO-1234" autocomplete="off" autocapitalize="characters" maxlength="30" required>
+          <div class="invalid-feedback" id="erroCodigo" role="alert"></div>
           <button class="btn btn-verde btn-lg w-100 tw:mt-3">Abrir a história</button>
         </form>
         <a class="btn btn-linha w-100" href="/app">Entrar sem código</a>
@@ -25,9 +25,9 @@
     </section>
     <section class="col-lg-6">
       <form class="painel tw:h-full" id="fAdulto">
-        <h2 class="tw:text-3xl! tw:mb-3">Sou adulto</h2>
+        <h2 class="tw:text-3xl! tw:mb-3">Sou adulto</h2><fieldset><legend class="visually-hidden">Tipo de conta</legend>
         <label class="escolha tw:mb-3"><input class="form-check-input" type="radio" name="papel" value="responsavel" checked><span><b class="d-block">Responsável</b><span class="suave">Mãe, pai ou outro adulto da família.</span></span></label>
-        <label class="escolha tw:mb-3"><input class="form-check-input" type="radio" name="papel" value="apoio"><span><b class="d-block">Professor de apoio</b><span class="suave">Do apoio, do atendimento especializado ou da turma.</span></span></label>
+        <label class="escolha tw:mb-3"><input class="form-check-input" type="radio" name="papel" value="apoio"><span><b class="d-block">Professor de apoio</b><span class="suave">Do apoio, do atendimento especializado ou da turma.</span></span></label></fieldset>
         <div class="form-check tw:my-4"><input class="form-check-input tw:mr-2" type="checkbox" id="adulto" required><label class="form-check-label" for="adulto">Declaro ter 18 anos ou mais e usar o NeuroAdapt para apoio educacional conforme a política de privacidade.</label></div>
         <button class="btn btn-verde btn-lg w-100" id="bGoogle">Entrar com o Google</button>
         <p class="suave tw:mt-3 tw:mb-0" id="semGoogle" hidden>O login com o Google ainda não foi configurado neste site.</p>
