@@ -27,6 +27,10 @@ Clique no botão do cérebro.
 
 Sem IA, o programa usa regras prontas. Com IA, as datas, os horários e os valores da história são comparados com o texto original.
 
+## História a partir do hiperfoco
+
+Com a IA ligada, a história não lê o texto: ela leva a ideia do texto para dentro do mundo de que a pessoa gosta. Cada cena tem narração, imagens e o significado na vida real. "Assistir à história" passa as cenas sozinho, com voz, para quem não sabe ler.
+
 ## Privacidade
 
 - Os dados e a chave ficam em `~/.neuroadapt/dados.json`, fora deste repositório.
@@ -64,7 +68,8 @@ Sem essas duas variáveis, os adultos veem "Continuar sem conta". O site usa só
 
 ## Limites
 
-- A Câmera Libras não traduz sinais, e a glosa é aproximada.
+- A Câmera Libras reconhece letras paradas e sinais ensinados. Não traduz frases e não substitui um intérprete. Veja [docs/VISAO.md](docs/VISAO.md).
+- A glosa é aproximada.
 - As histórias devem ser lidas por um adulto antes de serem mostradas.
 - Não é um dispositivo médico e ainda não foi validado com usuários.
 
@@ -76,6 +81,8 @@ python -m unittest discover -s testes
 ```
 
 ## Créditos
+
+Detecção de mãos: [MediaPipe Hands](https://www.npmjs.com/package/@mediapipe/hands), Google, licença Apache 2.0. Dados de treino das letras: [BenardoKujava](https://github.com/BenardoKujava/Reconhecimento-de-Libras-em-Tempo-Real), licença MIT, em `docs/LICENCA-DADOS-LIBRAS.txt`.
 
 Pictogramas: Sergio Palao, [ARASAAC](https://arasaac.org), propriedade do Governo de Aragão (Espanha), licença CC BY-NC-SA. São baixados durante o uso e só podem ser usados sem fins comerciais.
 

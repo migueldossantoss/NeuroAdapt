@@ -6,5 +6,6 @@ COPY requirements-render.txt .
 RUN pip install --no-cache-dir -r requirements-render.txt
 COPY neuroadapt.py .
 USER app
+RUN python neuroadapt.py --preparar-visao
 EXPOSE 10000
 CMD ["python", "neuroadapt.py"]
