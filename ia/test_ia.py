@@ -73,6 +73,9 @@ def test_groq_conversa_reduz_dados_em_texto_e_falas(monkeypatch):
     monkeypatch.setattr(n, 'pedir', fake)
     r = c.post('/conversar',json={'texto':'Mariana Silva usa livro.','falas':[{'quem':'user','texto':'teste@exemplo.com'}]})
     assert r.status_code == 200
+    fontes = r.json()['fontes']
+    assert len(fontes) == 3 and [f['id'] for f in fontes] == r.json()['rag']
+    assert all(f"[{f['id']}] {f['regra']}" in pedidos[0]['content'] for f in fontes)
     conteudo = str(pedidos)
     assert 'Mariana' not in conteudo and 'teste@exemplo.com' not in conteudo
 
@@ -152,3 +155,18 @@ def test_indicador_sem_numeros_nao_afirma_validacao_semantica():
     # Campo legado permanece disponível; total zero distingue ausência de evidência numérica.
     assert r['preservado'] == 100
     assert n.faltando('Leve 12 livros.', 'Leve livros.') == ['12']
+
+
+def test_sem_fontes_quando_ia_falha_ou_desligada(monkeypatch):
+    def indisponivel(*a, **kwargs):
+        raise n.ErroIA('indisponível')
+    monkeypatch.setattr(n, 'pedir', indisponivel)
+    for ia in (True, False):
+        for rota in ('/adaptar','/historia'):
+            dados = {'texto':CONSULTA, 'ia':ia}
+            if rota == '/historia':
+                dados['foco'] = 'livros'
+            r = c.post(rota, json=dados)
+            assert r.status_code == 200
+            assert r.json()['fallback'] is ia
+            assert r.json()['fontes'] == r.json()['rag'] == []

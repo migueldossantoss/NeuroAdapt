@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import nucleo as n
 import rag
+import avaliar_rag
 import nano_banana as nb
 from treino.dados import BASE as DATASET, carregar
 
@@ -26,7 +27,9 @@ def resumo():
             {'id':'LoRA','tipo':'treino','estado':'pipeline preparado; pesos não treinados','descricao':'Treinamento exclusivamente local separado'},
         ],
         'dataset':{'versao':'sintetico-1','sha256':hashlib.sha256(DATASET.read_bytes()).hexdigest(),'splits':{k:len(v) for k,v in dados.items()},'exemplos':dados},
-        'rag':{'versao':rag.VERSAO,'metodo':'lexical','documentos':[{'id':ident,'perfil':p,'regra':regra} for ident,p,_,_,regra in rag.BASE]},
+        'rag':{'versao':rag.VERSAO,'metodo':'híbrida local', 'motor':rag.MOTOR,
+               'avaliacao':avaliar_rag.resumo(), 'grafo':rag.GRAFO,
+               'dimensoes':len(rag.EIXOS),'documentos':[{'id':ident,'perfil':p,'regra':regra} for ident,p,_,_,regra in rag.BASE]},
         'cenarios':[{'id':k,'texto':v} for k,v in CENARIOS.items()],
     }
 
@@ -35,9 +38,12 @@ def executar(tipo,cenario,perfil):
         raise ValueError('Experimento inválido.')
     texto=CENARIOS[cenario]
     if tipo=='rag':
-        docs=rag.recuperar(texto,perfil,'adaptar')
+        trilha=rag.classificar(texto,perfil,'adaptar')
+        docs=[(x['id'],x['regra']) for x in trilha['fontes']]
         esperado=next(i for i,p,*_ in rag.BASE if p==perfil)
-        detalhes={'diretrizes':[{'id':i,'regra':r} for i,r in docs]}
+        detalhes={'diretrizes':[{'id':i,'regra':r} for i,r in docs],
+                  'descricao':f"{rag.VERSAO} · {rag.MOTOR} · expansão pelo grafo {'sim' if trilha['expandiu'] else 'não'}\n" +
+                  '\n'.join(f"{d['id']} · termos {d['lexical']} · cosseno {d['cosseno']} · nota {d['score']}" for d in trilha['fontes'])}
         checks=[('perfil recuperado',esperado in [i for i,_ in docs]),('limite de documentos',0<len(docs)<=3),('sem duplicatas',len({i for i,_ in docs})==len(docs))]
     elif tipo=='adaptacao':
         r=n.completar(n.adaptar_regras(texto),texto)

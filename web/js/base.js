@@ -91,3 +91,11 @@ export function cinema(caixa, h, aoFechar) {
   };
   desenha();
 }
+
+// Conteúdo editorial consultado, separado dos fatos da resposta.
+export function fontesRag(r) {
+  if (!Array.isArray(r?.fontes) || !r.fontes.length) return '';
+  return `<details class="suave tw:text-sm tw:my-3"><summary>Diretrizes consultadas</summary>
+    <p>Estas regras orientam a escrita. Confira os fatos no texto original.</p>
+    <ul>${r.fontes.map(f=>`<li><strong>${e(f.id)}</strong> · ${e(f.base)} · ${e(f.motor)}<br>${e(f.regra)}</li>`).join('')}</ul></details>`;
+}

@@ -16,6 +16,20 @@ const data = x => {const d=new Date(x);return Number.isNaN(d.getTime())?'—':d.
 const estado = m => `<span class="studio-status">${e(m)}</span>`;
 const item = (titulo,valor) => `<div class="studio-kpi"><span class="suave">${e(titulo)}</span><strong>${e(valor)}</strong></div>`;
 
+function painelBusca({avaliacao:a,grafo,dimensoes,motor}) {
+  if (!a) return '';
+  const pct=x=>x.toLocaleString('pt-BR',{style:'percent',maximumFractionDigits:2});
+  const linha=(nome,m)=>`<tr><th scope="row">${nome}</th><td>${pct(m.precisao)}</td><td>${pct(m.recall)}</td><td>${m.mrr.toFixed(3)}</td></tr>`;
+  return `<section class="studio-panel"><h3>Qualidade da recuperação</h3>
+    <p>${e(a.amostras)} consultas fictícias com duas diretrizes esperadas por consulta. A primeira posição prioriza o perfil.</p>
+    <div class="tw:overflow-x-auto"><table class="table"><caption>Resultados de desenvolvimento · MRR nos três primeiros itens</caption>
+    <thead><tr><th scope="col">Busca</th><th scope="col">Precisão@2</th><th scope="col">Recall@2</th><th scope="col">MRR</th></tr></thead>
+    <tbody>${linha('Lexical',a.lexical)}${linha('Híbrida',a.hibrida)}</tbody></table></div>
+    <details><summary>Grafo de conceitos · ${e(motor)} · ${e(dimensoes)} dimensões</summary>
+    <p>Em caso de empate entre as regras gerais, a busca consulta estas relações uma vez.</p>
+    <ul>${Object.entries(grafo).map(([a,b])=>`<li>${e(a)} → ${e(b)}</li>`).join('')}</ul></details></section>`;
+}
+
 export async function telaStudio(t) {
   t.innerHTML = `<div id="studio" class="studio"><header class="studio-head"><div><h1>NeuroAdapt AI Studio</h1><p class="suave">Laboratório privado de IA educacional</p></div>${estado('Ensaios locais · sem chamadas comerciais')}</header><div class="studio-shell"><nav class="studio-nav" aria-label="Módulos do Studio"></nav><section class="studio-main" aria-label="Conteúdo do Studio" id="studio-main"><p role="status">Carregando inventário e experimentos…</p></section></div></div>`;
   const raiz=$('studio'), area=$('studio-main'), nav=raiz.querySelector('.studio-nav');
@@ -47,7 +61,7 @@ export async function telaStudio(t) {
       $('studio-filtro').value=filtro; $('studio-filtro').onchange=ev=>{filtro=ev.target.value;render();};
       $('studio-dataset').onclick=()=>descarga('neuroadapt-dataset-ficticio.jsonl',linhas.map(x=>JSON.stringify(x)).join('\n')+'\n','application/x-ndjson');
     } else if(secao==='rag') {
-      area.innerHTML=titulo('RAG Studio',`Base ${catalogo.rag.versao} · recuperação ${catalogo.rag.metodo}. Diretrizes editoriais, não evidência clínica.`)+
+      area.innerHTML=titulo('RAG Studio',`Base ${catalogo.rag.versao} · recuperação ${catalogo.rag.metodo}. Diretrizes editoriais, não evidência clínica.`)+painelBusca(catalogo.rag)+
       `<div class="studio-grid">${catalogo.rag.documentos.map(x=>`<article class="studio-card"><div class="studio-card-top">${estado(x.perfil)}</div><h3>${e(x.id)}</h3><p>${e(x.regra)}</p></article>`).join('')}</div><p class="tw:mt-3"><button class="btn btn-verde" data-ir="lab">Testar recuperação no laboratório</button></p>`;
     } else if(secao==='treino') {
       area.innerHTML=titulo('Training Studio','Pipeline LoRA preparado para GPU local. Não há treinamento ou pesos ajustados neste ambiente.')+

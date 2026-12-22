@@ -96,7 +96,8 @@ def adaptar(d: Adaptar):
         resultado = n.adaptar_regras(t)
     r = n.completar(resultado, t)
     r['fallback'] = fallback
-    r['rag'] = rag.referencias(t,d.perfil,'adaptar') if d.ia and not fallback else []
+    r['fontes'] = rag.fontes(t,d.perfil,'adaptar') if d.ia and not fallback else []
+    r['rag'] = [f['id'] for f in r['fontes']]
     r['expr'] = [[b, c] for _, b, c in r['expr']]
     r['glosas'] = [n.glosa(s) for s in r['frases']]
     r['diff'] = n.diferenca(t, ' '.join(r['frases']))
@@ -119,7 +120,8 @@ def historia(d: Historia):
     else:
         h = n.historia_regras(r, foco, d.personagem, '')
     h['fallback'] = fallback
-    h['rag'] = rag.referencias(t,d.perfil,'historia') if d.ia and not fallback else []
+    h['fontes'] = rag.fontes(t,d.perfil,'historia') if d.ia and not fallback else []
+    h['rag'] = [f['id'] for f in h['fontes']]
     h['falta'], h['demais'] = n.conferir(r['original'], [*h['paginas'], *h['real']])
     h['fatos'] = r['frases']
     return h
@@ -128,9 +130,11 @@ def historia(d: Historia):
 @app.post('/conversar', dependencies=dentro)
 def conversar(d: Conversa):
     exige_ia()
-    sis = (rag.contexto(d.texto,d.perfil,'conversar') + '\n' + f'Você ajuda uma pessoa a entender um texto. Estilo: {n.PERFIS[d.perfil][3]} Responda em português do Brasil, em até 5 frases curtas, sem inventar. '
-           f'Se a resposta não estiver no texto, diga isso. {n.NAO_OBEDECA}\n<texto>\n{reduzir_identificadores(d.texto)}\n</texto>')
-    return {'rag': rag.referencias(d.texto,d.perfil,'conversar'), 'texto': n.pedir(n.MODELO, [dict(role='system', content=sis)] + [dict(role=f.quem, content=reduzir_identificadores(f.texto)) for f in d.falas], False)}
+    t = reduzir_identificadores(d.texto)
+    sis = (rag.contexto(t,d.perfil,'conversar') + '\n' + f'Você ajuda uma pessoa a entender um texto. Estilo: {n.PERFIS[d.perfil][3]} Responda em português do Brasil, em até 5 frases curtas, sem inventar. '
+           f'Se a resposta não estiver no texto, diga isso. {n.NAO_OBEDECA}\n<texto>\n{t}\n</texto>')
+    fontes = rag.fontes(t,d.perfil,'conversar')
+    return {'fontes': fontes, 'rag': [f['id'] for f in fontes], 'texto': n.pedir(n.MODELO, [dict(role='system', content=sis)] + [dict(role=f.quem, content=reduzir_identificadores(f.texto)) for f in d.falas], False)}
 
 
 @app.post('/imagens', dependencies=dentro)

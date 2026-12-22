@@ -32,6 +32,11 @@ test('Studio renderiza inventário e navega para dataset/plano sem disparar trei
     await raiz.onclick({target:{closest:()=>({dataset:{modulo:'treino'}})}});
     assert.match(area.innerHTML,/Não há treinamento/);
     assert.match(area.innerHTML,/Exportar plano/);
+    const medida={precisao:0.9,recall:0.9,mrr:1};
+    Object.assign(resumo.rag,{avaliacao:{amostras:15,lexical:medida,hibrida:medida},grafo:{'<livro>':'leitura'}});
+    await raiz.onclick({target:{closest:()=>({dataset:{modulo:'rag'}})}});
+    assert.match(area.innerHTML,/Precisão@2/);
+    assert.match(area.innerHTML,/&lt;livro&gt; → leitura/);
     assert.deepEqual(chamadas,[['GET','/studio/resumo'],['GET','/studio/experimentos']]);
   }finally{delete globalThis.__studioTeste;}
 });
