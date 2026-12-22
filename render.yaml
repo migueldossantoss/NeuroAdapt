@@ -1,23 +1,28 @@
+databases:
+  - name: neuroadapt-banco
+    plan: free # o banco gratuito do Render vence em 30 dias; para uso real, troque de plano
+    region: virginia
+    ipAllowList: [] # só o site acessa o banco
 services:
   - type: web
-    name: neuroadapt
+    name: neuroadapt-completo
     runtime: docker
     plan: free
     region: virginia
-    branch: render
+    branch: fullstack
     healthCheckPath: /saude
     envVars:
-      - key: NEUROADAPT_ONLINE
-        value: "1"
+      - key: DATABASE_URL
+        fromDatabase: { name: neuroadapt-banco, property: connectionString }
+      - key: CHAVE_DADOS
+        generateValue: true # se perder esta chave, os dados guardados não abrem mais
+      - key: SEGREDO_INTERNO
+        generateValue: true
       - key: GROQ_API_KEY
-        sync: false # o Render pede a chave na hora de publicar
-      - key: LIMITE_IA_DIA
-        value: "90"
-      - key: LIMITE_IA_VISITANTE_HORA
-        value: "15"
+        sync: false
       - key: GOOGLE_CLIENT_ID
         sync: false
       - key: GOOGLE_CLIENT_SECRET
         sync: false
-      - key: SEGREDO_SESSAO
-        generateValue: true
+      - key: LIMITE_IA_DIA
+        value: "90"

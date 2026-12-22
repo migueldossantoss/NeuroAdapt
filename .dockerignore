@@ -1,3 +1,9 @@
 *
-!neuroadapt.py
-!requirements-render.txt
+!ia
+!banco
+!servidor
+!web
+**/node_modules
+**/dist
+**/__pycache__
+**/.env*

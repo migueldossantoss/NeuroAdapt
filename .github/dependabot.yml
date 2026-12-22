@@ -1,0 +1,8 @@
+# Toda semana o GitHub procura versões novas e abre um pedido de atualização já testado.
+version: 2
+updates:
+  - { package-ecosystem: npm, directory: /servidor, schedule: { interval: weekly }, groups: { servidor: { patterns: ["*"] } } }
+  - { package-ecosystem: npm, directory: /web, schedule: { interval: weekly }, groups: { web: { patterns: ["*"] } } }
+  - { package-ecosystem: pip, directory: /ia, schedule: { interval: weekly }, groups: { ia: { patterns: ["*"] } } }
+  - { package-ecosystem: docker, directory: /, schedule: { interval: weekly } }
+  - { package-ecosystem: github-actions, directory: /, schedule: { interval: weekly } }

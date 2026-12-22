@@ -1,0 +1,21 @@
+# Para rodar no computador:  docker compose up --build   e abra http://localhost:10000
+services:
+  banco:
+    image: postgres:17-alpine
+    environment: { POSTGRES_USER: neuroadapt, POSTGRES_DB: neuroadapt, POSTGRES_PASSWORD: "${SENHA_BANCO:?preencha o .env}" }
+    volumes: [dados:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U neuroadapt"], interval: 3s, retries: 20 }
+  site:
+    build: .
+    depends_on: { banco: { condition: service_healthy } }
+    ports: ["127.0.0.1:10000:10000"]
+    environment:
+      NODE_ENV: development
+      LOGIN_TESTE: "1" # entrada sem Google, só no computador
+      DATABASE_URL: "postgres://neuroadapt:${SENHA_BANCO}@banco:5432/neuroadapt"
+      CHAVE_DADOS: "${CHAVE_DADOS:?preencha o .env}"
+      SEGREDO_INTERNO: "${SEGREDO_INTERNO:?preencha o .env}"
+      GROQ_API_KEY: "${GROQ_API_KEY:-}"
+      GOOGLE_CLIENT_ID: "${GOOGLE_CLIENT_ID:-}"
+      GOOGLE_CLIENT_SECRET: "${GOOGLE_CLIENT_SECRET:-}"
+volumes: { dados: {} }

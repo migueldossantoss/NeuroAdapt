@@ -1,0 +1,126 @@
+"""Serviço de IA do NeuroAdapt (FastAPI). Só o servidor Node.js fala com ele, com um segredo."""
+import os
+import re
+import secrets
+from typing import Literal
+
+from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi.responses import FileResponse, JSONResponse
+from pydantic import BaseModel, Field
+
+import nucleo as n
+
+SEGREDO = os.environ.get('SEGREDO_INTERNO', '')
+if len(SEGREDO) < 24:
+    raise SystemExit('Defina SEGREDO_INTERNO com pelo menos 24 caracteres.')
+
+
+def so_o_servidor(x_segredo: str = Header(default='')):
+    if not secrets.compare_digest(x_segredo.encode(), SEGREDO.encode()):
+        raise HTTPException(403, 'Acesso negado.')
+
+
+app = FastAPI(title='NeuroAdapt IA', docs_url=None, redoc_url=None, openapi_url=None)
+dentro = [Depends(so_o_servidor)]
+Perfil = Literal['tea', 'tdah', 'dislexia', 'libras', 'visual', 'di']
+Texto = Field(min_length=1, max_length=6000)
+Curto = Field(default='', max_length=80)
+
+
+class Adaptar(BaseModel):
+    texto: str = Texto
+    perfil: Perfil = 'tea'
+    ia: bool = False
+
+
+class Historia(Adaptar):
+    foco: str = Field(min_length=1, max_length=80)
+    personagem: bool = True
+    verbal: bool = True
+    le: bool = False
+
+
+class Fala(BaseModel):
+    quem: Literal['user', 'assistant']
+    texto: str = Field(max_length=2000)
+
+
+class Conversa(BaseModel):
+    texto: str = Texto
+    perfil: Perfil = 'tea'
+    falas: list[Fala] = Field(min_length=1, max_length=12)
+
+
+class Cena(BaseModel):
+    texto: str = Field(max_length=2000)
+    escolhidas: list[str] = Field(default=[], max_length=4)
+
+
+class Imagens(BaseModel):
+    cenas: list[Cena] = Field(max_length=80)
+    fora: list[str] = Field(default=[], max_length=4)
+
+
+@app.exception_handler(n.ErroIA)
+def erro_ia(_, x):
+    return JSONResponse({'erro': str(x)}, 503)
+
+
+def exige_ia():
+    if not n.CHAVE_GROQ:
+        raise n.ErroIA('A IA não está configurada neste site.')
+
+
+@app.get('/saude')
+def saude():
+    return {'ok': True, 'ia': bool(n.CHAVE_GROQ)}
+
+
+@app.post('/adaptar', dependencies=dentro)
+def adaptar(d: Adaptar):
+    if d.ia:
+        exige_ia()
+    t = d.texto.strip()
+    if not t:
+        raise HTTPException(422, 'Texto vazio.')
+    r = n.completar(n.adaptar_ia(n.MODELO, '', t, d.perfil, '') if d.ia else n.adaptar_regras(t), t)
+    r['expr'] = [[b, c] for _, b, c in r['expr']]
+    r['glosas'] = [n.glosa(s) for s in r['frases']]
+    r['diff'] = n.diferenca(t, ' '.join(r['frases']))
+    return r
+
+
+@app.post('/historia', dependencies=dentro)
+def historia(d: Historia):
+    r = n.adaptar_regras(d.texto.strip())
+    r['original'] = d.texto.strip()
+    if d.ia:
+        exige_ia()
+        h = n.historia_ia(n.MODELO, '', r, d.foco, d.personagem, '', d.verbal, d.le, d.perfil)
+    else:
+        h = n.historia_regras(r, d.foco, d.personagem, '')
+    h['falta'], h['demais'] = n.conferir(r['original'], [*h['paginas'], *h['real']])
+    h['fatos'] = r['frases']
+    return h
+
+
+@app.post('/conversar', dependencies=dentro)
+def conversar(d: Conversa):
+    exige_ia()
+    sis = (f'Você ajuda uma pessoa a entender um texto. Estilo: {n.PERFIS[d.perfil][3]} Responda em português do Brasil, em até 5 frases curtas, sem inventar. '
+           f'Se a resposta não estiver no texto, diga isso. {n.NAO_OBEDECA}\n<texto>\n{d.texto}\n</texto>')
+    return {'texto': n.pedir(n.MODELO, [dict(role='system', content=sis)] + [dict(role=f.quem, content=f.texto) for f in d.falas], False)}
+
+
+@app.post('/imagens', dependencies=dentro)
+def imagens(d: Imagens):
+    cenas, falhou = n.ilustrar([c.model_dump() for c in d.cenas], d.fora)
+    return {'cenas': cenas, 'falhou': falhou}
+
+
+@app.get('/imagens/{nome}', dependencies=dentro)
+def imagem(nome: str):
+    arq = n.IMAGENS / nome
+    if not re.fullmatch(r'\d{1,9}\.png', nome) or not arq.exists():
+        raise HTTPException(404, 'Imagem não encontrada.')
+    return FileResponse(arq, media_type='image/png')

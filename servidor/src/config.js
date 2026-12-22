@@ -1,0 +1,27 @@
+const e = process.env;
+const producao = e.NODE_ENV === 'production';
+const falta = [];
+const exigir = (nome, min) => { const v = (e[nome] || '').trim(); if (v.length < min) falta.push(`${nome} (mínimo de ${min} caracteres)`); return v; };
+
+export const config = {
+  producao,
+  porta: Number(e.PORT || 10000),
+  banco: exigir('DATABASE_URL', 10),
+  bancoSsl: e.BANCO_SSL === '1',
+  chaveDados: exigir('CHAVE_DADOS', 32),
+  segredoInterno: exigir('SEGREDO_INTERNO', 24),
+  ia: (e.IA_URL || 'http://127.0.0.1:8001').replace(/\/$/, ''),
+  endereco: (e.ENDERECO || e.RENDER_EXTERNAL_URL || `http://localhost:${e.PORT || 10000}`).replace(/\/$/, ''),
+  google: {
+    id: (e.GOOGLE_CLIENT_ID || '').trim(), segredo: (e.GOOGLE_CLIENT_SECRET || '').trim(),
+    entrar: e.GOOGLE_AUTH_URL || 'https://accounts.google.com/o/oauth2/v2/auth', token: e.GOOGLE_TOKEN_URL || 'https://oauth2.googleapis.com/token',
+  },
+  // Entrada sem Google, só para desenvolvimento. Nunca liga em produção.
+  loginTeste: !producao && e.LOGIN_TESTE === '1',
+  iaPorHora: Number(e.LIMITE_IA_CONTA_HORA || 15),
+  web: e.PASTA_WEB || new URL('../../web/dist', import.meta.url).pathname,
+  migracoes: e.PASTA_BANCO || new URL('../../banco', import.meta.url).pathname,
+};
+if (falta.length) { console.error('Faltam configurações: ' + falta.join(', ')); process.exit(1); }
+config.temGoogle = Boolean(config.google.id && config.google.segredo);
+config.https = config.endereco.startsWith('https');

@@ -1,0 +1,7 @@
+import { $, api, e } from './base.js';
+const AVISOS = { cancelado: 'A entrada com o Google foi cancelada.', expirou: 'A entrada demorou demais ou foi aberta em outra aba. Tente de novo.', google: 'O Google não confirmou a conta. Tente de novo.', idade: 'Responsável e professor precisam ter 18 anos ou mais.', papel: 'Escolha se você é responsável ou professor.', 'sem-google': 'O login com o Google ainda não foi configurado neste site.' };
+const a = AVISOS[new URLSearchParams(location.search).get('aviso')]; if (a) $('aviso').innerHTML = `<div class="alert alert-warning">${e(a)}</div>`;
+let teste = false;
+api('GET', '/eu').then(r => { if (r.conta) return location.replace('/app'); teste = !r.google && r.teste; if (teste) $('bGoogle').textContent = 'Entrar para testar'; else if (!r.google) { $('bGoogle').disabled = true; $('semGoogle').hidden = false; } }).catch(() => {});
+$('fAdulto').onsubmit = ev => { ev.preventDefault(); location.href = `/auth/${teste ? 'teste' : 'google'}?adulto=1&papel=` + new FormData(ev.target).get('papel'); };
+$('fCodigo').onsubmit = async ev => { ev.preventDefault(); const c = $('codigo'); c.classList.remove('is-invalid'); try { await api('GET', '/codigo/' + encodeURIComponent(c.value)); location.href = '/historia#' + encodeURIComponent(c.value.trim().toUpperCase().replace(/\s+/g, '-')); } catch (x) { $('erroCodigo').textContent = x.message; c.classList.add('is-invalid'); } };

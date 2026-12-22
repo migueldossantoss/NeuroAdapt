@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-bs-theme="dark">
+<head>
+<meta charset="utf-8"><title>NeuroAdapt</title><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<link rel="icon" href="/icone.svg"><link rel="stylesheet" href="/css/bootstrap.min.css"><link rel="stylesheet" href="/css/site.css">
+<script defer src="/js/bootstrap.bundle.min.js"></script><script defer src="/js/visao.js"></script><script type="module" src="/js/app.js"></script>
+</head>
+<body>
+<nav class="navbar navbar-expand-xl sticky-top">
+  <div class="container-fluid tw:gap-2 tw:flex-nowrap">
+    <a class="navbar-brand marca tw:flex tw:items-center tw:gap-2" href="/app"><img src="/icone.svg" width="30" height="30" alt=""><span class="tw:max-[480px]:hidden">NeuroAdapt</span></a>
+    <div class="offcanvas offcanvas-start" id="menu" tabindex="-1" aria-label="Menu"><div class="offcanvas-header"><b>Menu</b><button class="btn-close" data-bs-dismiss="offcanvas" aria-label="Fechar menu"></button></div><div class="offcanvas-body"><ul class="navbar-nav tw:mx-auto tw:gap-1" id="areas"></ul></div></div>
+    <div class="tw:flex tw:gap-2" id="acoes"></div>
+  </div>
+</nav>
+<main class="container-fluid tw:py-4 tw:max-w-[1900px]" id="tela"></main>
+<div id="cinema"></div>
+<div class="modal fade" id="janela" tabindex="-1" aria-labelledby="jTitulo"><div class="modal-dialog modal-dialog-scrollable modal-lg modal-fullscreen-sm-down"><div class="modal-content"><div class="modal-header"><h2 class="modal-title tw:text-2xl!" id="jTitulo"></h2><button class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div><div class="modal-body" id="jCorpo"></div></div></div></div>
+<div class="toast-container position-fixed bottom-0 start-50 translate-middle-x tw:p-4"><div class="toast" id="toast" role="status" aria-live="polite"><div class="toast-body tw:text-base"></div></div></div>
+</body></html>

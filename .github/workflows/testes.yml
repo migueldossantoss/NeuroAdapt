@@ -1,0 +1,31 @@
+name: Testes e segurança
+on:
+  push: { branches: [main, render, fullstack] }
+  pull_request:
+  schedule: [{ cron: "17 9 * * 1" }]
+permissions: { contents: read }
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    services:
+      banco:
+        image: postgres:17-alpine
+        env: { POSTGRES_PASSWORD: teste }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - name: IA em Python
+        working-directory: ia
+        run: pip install -r requirements.txt -r requirements-dev.txt && pytest -q && pip-audit -r requirements.txt
+      - name: Servidor Node.js
+        working-directory: servidor
+        env: { TEST_DATABASE_URL: "postgres://postgres:teste@localhost:5432/postgres" }
+        run: npm ci --ignore-scripts && npm test && npm audit --omit=dev --audit-level=high
+      - name: Site
+        working-directory: web
+        run: npm ci --ignore-scripts && npm run build && npm audit --omit=dev --audit-level=high
