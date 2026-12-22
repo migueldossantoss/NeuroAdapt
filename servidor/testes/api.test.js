@@ -20,8 +20,14 @@ const google = await ouvir(18081, (a, b, c) => {
   b.writeHead(ok ? 200 : 400).end(JSON.stringify({ id_token: parte+'.'+assinatura }));
 });
 const visto = [];
-const falsaIa = await ouvir(18082, (a, b, c) => { visto.push([a.url, a.headers['x-segredo'], c]); b.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: a.url === '/saude' ? true : 1 })); });
-Object.assign(process.env, { PORT: String(P), DATABASE_URL: process.env.TEST_DATABASE_URL, CHAVE_DADOS: 'chave-de-teste-com-mais-de-32-caracteres!!', SEGREDO_INTERNO: seg, IA_URL: 'http://127.0.0.1:18082', LOGIN_TESTE: '1', LIMITE_IA_CONTA_HORA: '3',
+let atrasoIa = 0, iaAtiva = 0, picoIa = 0, bloqueioIa;
+const falsaIa = await ouvir(18082, (a, b, c) => {
+  visto.push([a.url, a.headers['x-segredo'], c]);
+  iaAtiva++; picoIa = Math.max(picoIa, iaAtiva);
+  const responder = () => { iaAtiva--; b.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: a.url === '/saude' ? true : 1 })); };
+  if (bloqueioIa) bloqueioIa.then(responder); else if (atrasoIa) setTimeout(responder, atrasoIa); else responder();
+});
+Object.assign(process.env, { PORT: String(P), DATABASE_URL: process.env.TEST_DATABASE_URL, CHAVE_DADOS: 'chave-de-teste-com-mais-de-32-caracteres!!', SEGREDO_INTERNO: seg, IA_URL: 'http://127.0.0.1:18082', LOGIN_TESTE: '1', LIMITE_IA_CONTA_HORA: '3', IA_CONCORRENCIA:'3', ADAPTACAO_CONCORRENCIA:'8',
   GOOGLE_CLIENT_ID: 'cid', GOOGLE_CLIENT_SECRET: 'seg', GOOGLE_AUTH_URL: 'http://localhost:18081/a', GOOGLE_TOKEN_URL: 'http://localhost:18081/t', GOOGLE_JWKS_URL: 'http://localhost:18081/jwks' });
 const { app } = await import('../src/app.js'), { limpar, migrar, pool, q } = await import('../src/banco.js');
 let s;
@@ -130,4 +136,61 @@ test('cotas persistentes e concorrentes', async () => {
   assert.equal(b.headers.get('cache-control'), 'no-store');
   assert.equal(visto.at(-1)[0], '/saude');
   assert.equal(visto.at(-1)[1], seg);
+});
+
+test('carga local em 40 e 80 requisições simultâneas sem Groq', async () => {
+  atrasoIa = 150;
+  try {
+    for (const tamanho of [40, 80]) {
+      picoIa = 0; const ini = performance.now();
+      const latencias = [];
+      const status = await Promise.all(Array.from({length:tamanho}, async () => {
+        const t = performance.now();
+        const r = await vai('', 'POST', '/api/adaptar', {texto:'Texto fictício'});
+        await r.arrayBuffer(); latencias.push(performance.now() - t); return r.status;
+      }));
+      latencias.sort((a,b) => a-b);
+      const ok = status.filter(s => s === 200).length, ocupado = status.filter(s => s === 503).length;
+      console.log('CARGA_LOCAL', JSON.stringify({tamanho, ok, ocupado, picoIa, ms:Math.round(performance.now()-ini), p95Ms:Math.round(latencias[Math.ceil(tamanho*.95)-1])}));
+      assert.equal(ok + ocupado, tamanho); assert.ok(ok >= 1 && ocupado >= 1); assert.ok(picoIa <= 8);
+    }
+  } finally { atrasoIa = 0; }
+  assert.equal((await vai('', 'POST', '/api/adaptar', {texto:'Recuperação fictícia'})).status, 200);
+});
+
+test('índice de retenção reduz leitura de buffers em dados sintéticos', async () => {
+  const c = await pool.connect();
+  try {
+    await c.query('begin');
+    await c.query(`insert into sessoes(hash, conta_id, expira_em)
+      select decode(md5('sintetico-' || g),'hex'), (select id from contas limit 1),
+      now() + case when g <= 20 then interval '-1 day' else interval '1 day' end
+      from generate_series(1,20000) g`);
+    await c.query('analyze sessoes');
+    const plano = async () => (await c.query('explain (analyze, buffers, format json) select hash from sessoes where expira_em < now()')).rows[0]['QUERY PLAN'][0].Plan;
+    const novo = await plano();
+    await c.query('drop index sessoes_expira_idx');
+    const antigo = await plano();
+    function blocos(p) { return p['Shared Hit Blocks'] + p['Shared Read Blocks']; }
+    console.log('PLANO_LOCAL', JSON.stringify({semIndice:{tipo:antigo['Node Type'],blocos:blocos(antigo)},comIndice:{tipo:novo['Node Type'],blocos:blocos(novo)}}));
+    assert.ok(blocos(novo) < blocos(antigo)); assert.match(novo['Node Type'], /Index|Bitmap/);
+  } finally { await c.query('rollback'); c.release(); }
+});
+
+test('saturação cloud não consome cota antes de admissão', async () => {
+  const cookies = [];
+  for (let i = 30; i < 34; i++) cookies.push(await entrar(i));
+  const corpo = { texto:'Texto fictício', ia:true, revisaoPrivacidade:true };
+  let liberar;
+  bloqueioIa = new Promise(r => { liberar = r; });
+  const ativos = cookies.slice(0,3).map(c => vai(c, 'POST', '/api/adaptar', corpo));
+  try {
+    const fim = Date.now() + 5000;
+    while (iaAtiva < 3 && Date.now() < fim) await new Promise(r => setTimeout(r,10));
+    assert.equal(iaAtiva,3);
+    assert.equal((await vai(cookies[3], 'POST', '/api/adaptar', corpo)).status,503);
+  } finally { bloqueioIa = null; liberar(); await Promise.all(ativos); }
+  const status = [];
+  for (let i = 0; i < 4; i++) status.push((await vai(cookies[3], 'POST', '/api/adaptar', corpo)).status);
+  assert.deepEqual(status, [200,200,200,429]);
 });

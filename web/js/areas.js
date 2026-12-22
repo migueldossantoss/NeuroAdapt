@@ -44,15 +44,17 @@ function formAluno(t, a) {
   $('fAl').onsubmit = ev => { ev.preventDefault(); ocupado($('aBt'), 'Salvando…', async () => { const d = await api(a ? 'PUT' : 'POST', '/perfis' + (a ? '/' + a.id : ''), { apelido: $('aAp').value, perfil: $('aPe').value, foco: $('aFo').value, personagem: $('aTi').value === 'true', verbal: $('aVe').value === 'true', le: $('aLe').value === 'true', autorizado: $('aOk').checked, autorizacaoVersao: '2026-12-22' }); a ? Object.assign(a, d) : S.alunos.push(d); fecharJanela(); telaAlunos(t); }); };
 }
 /* ---- câmera Libras ---- */
+let visitaLibras = 0;
 const L = { modo: 'letras', texto: '', op: [], c: 0, sinais: {}, ligada: false, conta: '', pronto: false, frase: 'Olá! Eu uso Libras.' };
 export function telaLibras(t) {
+  const visita = ++visitaLibras;
   t.innerHTML = meio(`${titulo('Câmera Libras', 'O computador vê a sua mão e escreve a letra ou o sinal.')}<div class="row g-3"><div class="col-lg-7"><div class="tela"><video id="video" muted playsinline></video><canvas id="pontos"></canvas></div><div class="tw:text-center tw:text-4xl tw:font-bold tw:min-h-12" id="lConta"></div><button class="btn btn-verde" id="lCam">${ic('camera')}Ligar câmera</button><p class="suave tw:mt-3">A imagem é analisada no navegador. Ela não é gravada nem enviada. O site pode errar e não substitui um intérprete.</p></div><div class="col-lg-5"><div class="painel" id="lDir"></div></div></div>`);
-  $('lCam').onclick = async () => { if (L.ligada) { desligar(); return; } await ocupado($('lCam'), 'Abrindo a câmera…', async () => { const r = await Visao.ligar(); if (r === 'ok') { L.ligada = true; Visao.modo(L.modo); } else if (r) aviso(r); }); if ($('lCam')) $('lCam').innerHTML = ic('camera') + (L.ligada ? 'Desligar câmera' : 'Ligar câmera'); };
+  $('lCam').onclick = async () => { if (L.ligada) { Visao.desligar(); L.ligada = false; $('lCam').innerHTML = ic('camera') + 'Ligar câmera'; return; } await ocupado($('lCam'), 'Abrindo a câmera…', async () => { const r = await Visao.ligar(); if (visita !== visitaLibras) return; if (r === 'ok') { L.ligada = true; Visao.modo(L.modo); } else if (r) aviso(r); }); if (visita === visitaLibras && $('lCam')) $('lCam').innerHTML = ic('camera') + (L.ligada ? 'Desligar câmera' : 'Ligar câmera'); };
   L.pronto = !S.conta; Visao.trocar({});
-  if (S.conta) { const conta = S.conta; api('GET', '/sinais').then(r => { if (S.conta === conta && $('lCam')) { Visao.trocar(r.sinais); L.pronto = true; } }).catch(x => aviso('Não foi possível carregar seus sinais; volte à área para tentar novamente.')); }
+  if (S.conta) { const conta = S.conta; api('GET', '/sinais').then(r => { if (visita === visitaLibras && S.conta === conta && $('lCam')) { Visao.trocar(r.sinais); L.pronto = true; } }).catch(x => aviso('Não foi possível carregar seus sinais; volte à área para tentar novamente.')); }
   painel();
 }
-export function desligar() { if (L.ligada) Visao.desligar(); L.pronto = false; L.ligada = false; L.conta = ''; if ($('lCam')) { $('lCam').innerHTML = ic('camera') + 'Ligar câmera'; $('lConta').textContent = ''; } }
+export function desligar() { visitaLibras++; window.Visao?.desligar(); L.pronto = false; L.ligada = false; L.conta = ''; if ($('lCam')) { $('lCam').innerHTML = ic('camera') + 'Ligar câmera'; $('lConta').textContent = ''; } }
 const soma = x => { L.texto = (L.texto + x).slice(-300); painel(); };
 function opcoes() { const o = $('lOp'); if (!o) return; const letra = L.modo === 'letras'; o.innerHTML = L.op.length ? `<p class="suave tw:mb-2">${letra ? `Parece com (certeza ${L.c}%). Toque para escolher:` : 'Pode ser um destes:'}</p><div class="tw:flex tw:flex-wrap tw:gap-2">${L.op.flatMap(x => letra ? x.split('/') : [x]).map(x => `<button class="btn btn-linha tw:text-xl!" data-op="${e(x)}">${e(x)}</button>`).join('')}</div>` : `<p class="suave tw:mb-0">${letra ? 'Mostre uma letra e segure por um segundo.' : 'Clique em Reconhecer e faça o sinal.'}</p>`; }
 function painel() {
@@ -76,7 +78,7 @@ addEventListener('libras', ({ detail: d }) => {
 /* ---- conta e acessibilidade ---- */
 export function telaConta() {
   const c = S.conta; janela('Minha conta', `<p><b>${e(c.nome)}</b><br><span class="suave">${e(c.email)} · ${c.papel === 'apoio' ? 'Professor de apoio' : 'Responsável'}</span></p><div class="tw:grid tw:gap-2"><button class="btn btn-linha" id="kSair">${ic('log-out')}Sair</button><a class="btn btn-linha" href="/api/meus-dados" download>${ic('download')}Baixar os meus dados</a><button class="btn btn-outline-danger" id="kFim">Apagar a conta e todos os dados</button></div><p class="tw:mt-4 tw:mb-0"><a href="/privacidade">Como cuidamos dos dados</a></p>`);
-  const fim = () => { calar(); Visao.trocar({}); guarda.limpar(); location.href = '/'; };
+  const fim = () => { calar(); window.Visao?.trocar({}); guarda.limpar(); location.href = '/'; };
   $('kSair').onclick = () => ocupado($('kSair'), 'Saindo…', async () => { await api('POST', '/sair'); fim(); });
   $('kFim').onclick = () => confirmar('Apagar a conta?', 'Perfis de alunos, histórias com código e sinais ensinados serão apagados. Não dá para desfazer.', async () => { await api('DELETE', '/conta'); fim(); }, 'Apagar tudo');
 }

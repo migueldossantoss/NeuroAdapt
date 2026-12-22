@@ -66,7 +66,7 @@ const GUARDA = 'neuroadapt_sinais';
 let sinais = Object.create(null); try { localStorage.removeItem(GUARDA); } catch {}
 const guardar = () => contar();
 const contar = () => manda({ t: 'sinais', v: Object.fromEntries(Object.entries(sinais).map(([k, v]) => [k, v.length])) });
-let hands = null, fluxo = null, vivo = 0, modo = 'letras', hist = [], trava = '', inicio = 0, ultimo = '', grava = null, enviado = 0;
+let hands = null, preparando = null, fluxo = null, vivo = 0, modo = 'letras', hist = [], trava = '', inicio = 0, ultimo = '', grava = null, enviado = 0;
 const LIG = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12], [9, 13], [13, 14], [14, 15], [15, 16], [13, 17], [17, 18], [18, 19], [19, 20], [0, 17]];
 const script = u => new Promise((ok, no) => { const s = document.createElement('script'); s.src = u; s.onload = ok; s.onerror = no; document.head.append(s); });
 function chegou(r) {
@@ -89,15 +89,25 @@ function soletrar(m) {
   if (hist.length > 5 && c > .85 && agora - inicio > 900 && trava !== l) { trava = l; manda({ t: 'letra', v: l }); }
 }
 async function ligar() {
-  try { fluxo = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' } }); }
+  const k = ++vivo; let novo;
+  try { novo = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' } }); }
   catch { return 'A câmera não está disponível. Confira a permissão no navegador.'; }
-  const v = $('video'); if (!v) { desligar(); return ''; }
-  v.srcObject = fluxo; const k = ++vivo;
+  const v = $('video'); if (!v || k !== vivo) { novo.getTracks().forEach(t => t.stop()); return ''; }
+  fluxo = novo; v.srcObject = fluxo;
   try {
     await v.play();
-    if (!hands) { if (!window.Hands) await script('/visao/hands.js'); hands = new Hands({ locateFile: f => '/visao/' + f }); hands.setOptions({ maxNumHands: 2, modelComplexity: 1, minDetectionConfidence: .6, minTrackingConfidence: .5 }); hands.onResults(chegou); await hands.initialize(); }
-  } catch { desligar(); hands = null; return 'Não consegui abrir o detector de mãos neste navegador.'; }
+    if (!hands) {
+      if (!preparando) preparando = (async () => {
+        if (!window.Hands) await script('/visao/hands.js');
+        const detector = new Hands({ locateFile: f => '/visao/' + f });
+        detector.setOptions({ maxNumHands: 2, modelComplexity: 1, minDetectionConfidence: .6, minTrackingConfidence: .5 });
+        detector.onResults(chegou); await detector.initialize(); hands = detector;
+      })().finally(() => { preparando = null; });
+      await preparando;
+    }
+  } catch { if (k === vivo) desligar(); return 'Não consegui abrir o detector de mãos neste navegador.'; }
   (async () => { while (k === vivo && $('video')) { try { if (v.readyState > 1) await hands.send({ image: v }); } catch { } await new Promise(requestAnimationFrame); } if (k === vivo) desligar(); })();
+  if (k !== vivo) return '';
   contar(); return 'ok';
 }
 function desligar() { vivo++; fluxo?.getTracks().forEach(t => t.stop()); fluxo = null; hist = []; grava = null; const c = $('pontos'); c?.getContext('2d').clearRect(0, 0, c.width, c.height); }

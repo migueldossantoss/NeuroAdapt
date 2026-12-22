@@ -6,9 +6,11 @@ import { config } from './config.js';
 import { entrada, quem } from './entrada.js';
 import { api, ia } from './rotas.js';
 import { prontidao } from './saude.js';
+import { telemetria } from './metricas.js';
 
 export const app = express();
 app.disable('x-powered-by');
+app.use(telemetria.middleware);
 app.set('trust proxy', config.producao ? 1 : false);
 app.use(helmet({
   contentSecurityPolicy: { useDefaults: false, directives: {

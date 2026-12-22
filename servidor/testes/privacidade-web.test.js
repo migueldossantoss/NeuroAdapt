@@ -16,3 +16,14 @@ test('sinais legados são removidos e não são gravados no navegador',()=>{
   ctx.window.Visao.trocar({});
   assert.deepEqual(Object.keys(ctx.window.Visao.dados()),[]);
 });
+
+test('permissão tardia da câmera não mantém captura após sair da área', async () => {
+  let conceder, parou = false;
+  const ctx = {document:{getElementById:()=>null},window:{},atob,CustomEvent:class {},dispatchEvent(){},localStorage:{removeItem(){}},
+    navigator:{mediaDevices:{getUserMedia:()=>new Promise(r=>{conceder=r;})}}};
+  runInNewContext(readFileSync(new URL('../../web/js/visao.js',import.meta.url),'utf8'),ctx);
+  const p = ctx.window.Visao.ligar();
+  ctx.window.Visao.desligar();
+  conceder({getTracks:()=>[{stop(){parou=true;}}]});
+  assert.equal(await p,''); assert.equal(parou,true);
+});

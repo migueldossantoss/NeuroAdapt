@@ -1,6 +1,11 @@
 const e = process.env;
 const producao = e.NODE_ENV === 'production';
 const falta = [];
+const inteiro = (nome, padrao, max) => {
+  const v = Number(e[nome] ?? padrao);
+  if (!Number.isSafeInteger(v) || v < 1 || v > max) { falta.push(nome + ' (inteiro fora da faixa)'); return padrao; }
+  return v;
+};
 const exigir = (nome, min) => { const v = (e[nome] || '').trim(); if (v.length < min) falta.push(`${nome} (mínimo de ${min} caracteres)`); return v; };
 
 export const config = {
@@ -18,6 +23,10 @@ export const config = {
   },
   // Entrada sem Google, só para desenvolvimento. Nunca liga em produção.
   loginTeste: !producao && e.LOGIN_TESTE === '1',
+  concorrenciaIa: inteiro('IA_CONCORRENCIA', 3, 16),
+  concorrenciaLocal: inteiro('ADAPTACAO_CONCORRENCIA', 8, 32),
+  concorrenciaImagens: inteiro('IMAGENS_CONCORRENCIA', 2, 8),
+  metricas: e.METRICAS_LOCAIS === '1',
   iaPorHora: Number(e.LIMITE_IA_CONTA_HORA || 15),
   iaPorDia: Number(e.LIMITE_IA_DIA || 90),
   chaveDadosVersao: e.CHAVE_DADOS_VERSAO || '1',

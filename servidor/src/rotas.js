@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { q } from './banco.js';
 import { abrir, fechar, indice } from './cofre.js';
 import { config } from './config.js';
+import { portao } from './capacidade.js';
 import { reservar } from './cotas.js';
 import { adulto, sair, VERSAO_AUTORIZACAO } from './entrada.js';
 
@@ -12,13 +13,12 @@ export const api = Router();
 const limite = (min, max, erro, chave) => rateLimit({ windowMs: min * 60_000, limit: max, standardHeaders: 'draft-8', legacyHeaders: false, message: { erro }, keyGenerator: chave || (r => ipKeyGenerator(r.ip)) });
 // Uma escola inteira pode sair pelo mesmo endereço, por isso os limites por IP são folgados.
 api.use(limite(1, 600, 'Muitos pedidos ao mesmo tempo. Espere um minuto.'));
-const usoIa = async (req,res,next) => {
+const usoIa = async (req) => {
   // História pode chamar o provedor duas vezes; reserva conservadora.
   const custo = req.path === '/historia' ? 2 : 1;
   if (!await reservar('ia-conta', req.conta.id, 3600, config.iaPorHora, custo) ||
       !await reservar('ia-dia', 'global', 86400, config.iaPorDia, custo))
-    return res.status(429).json({erro:'Limite de IA atingido. Tente mais tarde.'});
-  next();
+    throw Object.assign(Error('Limite de IA atingido. Tente mais tarde.'), { status: 429 });
 };
 const tentaCodigo = async (req,res,next) => {
   if (!await reservar('codigo',ipKeyGenerator(req.ip),600,80) || !await reservar('codigo-global','global',600,1000)) return res.status(429).json({erro:'Muitas tentativas de código.'});
@@ -44,7 +44,7 @@ const id = req => { const r = Id.safeParse(req.params.id); if (!r.success) throw
 
 export async function ia(caminho, corpo) {
   let r;
-  try { r = await fetch(config.ia + caminho, { method: corpo ? 'POST' : 'GET', headers: { 'X-Segredo': config.segredoInterno, ...(corpo && { 'Content-Type': 'application/json' }) }, body: corpo && JSON.stringify(corpo), signal: AbortSignal.timeout(200_000) }); }
+  try { r = await fetch(config.ia + caminho, { method: corpo ? 'POST' : 'GET', headers: { 'X-Segredo': config.segredoInterno, ...(corpo && { 'Content-Type': 'application/json' }) }, body: corpo && JSON.stringify(corpo), redirect: 'error', signal: AbortSignal.timeout(200_000) }); }
   catch { throw Object.assign(new Error('O serviço de adaptação não respondeu. Tente de novo em um minuto.'), { status: 503 }); }
   return r;
 }
@@ -53,15 +53,31 @@ async function pedeIa(caminho, corpo) {
   if (!r.ok) throw Object.assign(new Error(j.erro || 'Não consegui adaptar este texto.'), { status: r.status === 503 ? 503 : 502 });
   return j;
 }
-// A IA generativa só atende adultos com conta, e com limite por hora.
-const seIa = (req, res, next) => req.body?.ia === true ? adulto(req, res, () => req.body.revisaoPrivacidade === true ? usoIa(req, res, next) : res.status(422).json({ erro: 'Confirme a revisão de privacidade.' })) : next();
+// Autorizar e validar antes de ocupar vaga. Sobrecarga não consome cota.
+const cloud = portao(config.concorrenciaIa), local = portao(config.concorrenciaLocal), imagens = portao(config.concorrenciaImagens);
+export const capacidadeIa = () => ({ cloud: cloud.estado(), local: local.estado(), imagens: imagens.estado() });
+const seIa = (req, res, next) => req.body?.ia === true ? adulto(req, res, () => req.body.revisaoPrivacidade === true ? next() : res.status(422).json({ erro: 'Confirme a revisão de privacidade.' })) : next();
+const adaptarCom = (esquema, caminho) => async (req, res) => {
+  const corpo = valida(esquema, req.body);
+  const resultado = await (corpo.ia ? cloud : local).executar(async () => {
+    if (corpo.ia) await usoIa(req);
+    return pedeIa(caminho, corpo);
+  });
+  res.json(resultado);
+};
 
 api.get('/eu', (req, res) => res.json({ conta: req.conta && { nome: req.conta.nome, email: req.conta.email, papel: req.conta.papel }, google: config.temGoogle, teste: config.loginTeste }));
 api.post('/sair', async (req, res) => { await sair(req, res); res.json({ ok: true }); });
-api.post('/adaptar', seIa, async (req, res) => res.json(await pedeIa('/adaptar', valida(Adaptar, req.body))));
-api.post('/historia', seIa, async (req, res) => res.json(await pedeIa('/historia', valida(Historia, req.body))));
-api.post('/conversar', adulto, usoIa, async (req, res) => res.json(await pedeIa('/conversar', valida(Conversa, req.body))));
-api.post('/imagens', async (req, res) => res.json(await pedeIa('/imagens', valida(Imagens, req.body))));
+api.post('/adaptar', seIa, adaptarCom(Adaptar, '/adaptar'));
+api.post('/historia', seIa, adaptarCom(Historia, '/historia'));
+api.post('/conversar', adulto, async (req, res) => {
+  const corpo = valida(Conversa, req.body);
+  res.json(await cloud.executar(async () => { await usoIa(req); return pedeIa('/conversar', corpo); }));
+});
+api.post('/imagens', async (req, res) => {
+  const corpo = valida(Imagens, req.body);
+  res.json(await imagens.executar(() => pedeIa('/imagens', corpo)));
+});
 
 /* ---- histórias com código ---- */
 const CORES = ['AZUL', 'VERDE', 'ROSA', 'ROXO', 'LARANJA', 'BRANCO', 'CINZA', 'DOURADO'];

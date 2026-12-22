@@ -149,6 +149,7 @@ CONCEITO = {'ban': 'não', 'clipboard-list': 'escrever', 'id-card': 'cartão de 
 TERMOS_PUBLICOS = frozenset(BASE.values()) | frozenset(CONCEITO.values()) | frozenset(
     'mochila livro relógio calendário casa escola água sol lua chuva chuva nuvem árvore gato cachorro bola trem flor barco ônibus comida médico documento lápis cadeira mesa porta janela caderno'.split())
 BUSCAS = ThreadPoolExecutor(6)
+TRAVA_IMAGENS = threading.Lock()
 IMG = {}  # termo de busca -> nome do arquivo ('' quando o acervo não tem)
 
 
@@ -187,7 +188,12 @@ def principais(f, fora=()):
 
 def baixar(url):
     with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'NeuroAdapt/1.0'}), timeout=12) as x:
-        return x.read()
+        # Limita a alocação de uma resposta externa (JSON ou PNG).
+        limite = 4 * 1024 * 1024
+        dados = x.read(limite + 1)
+        if len(dados) > limite:
+            raise ValueError('Resposta de imagem grande demais.')
+        return dados
 
 
 def procurar_imagem(t):
@@ -221,6 +227,12 @@ def procurar_imagem(t):
 
 
 def carregar_imagens(termos):
+    """Serializa lotes para não duplicar pesquisas nem corromper o índice."""
+    with TRAVA_IMAGENS:
+        return _carregar_imagens(termos)
+
+
+def _carregar_imagens(termos):
     """Baixa o que falta, em paralelo. Devolve (quantas novas, se houve falha de internet)."""
     IMAGENS.mkdir(parents=True, exist_ok=True)
     indice = IMAGENS / 'indice.json'
@@ -246,8 +258,9 @@ def carregar_imagens(termos):
             IMG[t] = arq
             novos += bool(arq)
     if faltam:
-        with TRAVA:
-            indice.write_text(json.dumps(dict(IMG), ensure_ascii=False), 'utf8')
+        temporario = indice.with_suffix('.tmp')
+        temporario.write_text(json.dumps(dict(IMG), ensure_ascii=False), 'utf8')
+        temporario.replace(indice)
     return novos, falhas
 
 

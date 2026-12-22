@@ -98,3 +98,31 @@ def test_fallback_sem_chave(monkeypatch):
     monkeypatch.setattr(n, 'CHAVE_GROQ', '')
     r = c.post('/adaptar', json={'texto': CONSULTA, 'ia': True}).json()
     assert r['fallback'] and r['motor'] == 'regras'
+
+
+def test_download_imagem_limitado_sem_rede(monkeypatch):
+    import pytest
+    class Resposta:
+        def __enter__(self):
+            return self
+        def __exit__(self, *args):
+            pass
+        def read(self, limite):
+            assert limite == 4 * 1024 * 1024 + 1
+            return b'x' * limite
+    monkeypatch.setattr(n.urllib.request, 'urlopen', lambda *a, **k: Resposta())
+    with pytest.raises(ValueError, match='grande demais'):
+        n.baixar('https://example.invalid/ficticio')
+
+
+def test_buscas_concorrentes_nao_duplicam_termo(monkeypatch, tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    monkeypatch.setattr(n, 'IMAGENS', tmp_path)
+    monkeypatch.setattr(n, 'IMG', {})
+    vistos = []
+    monkeypatch.setattr(n, 'procurar_imagem', lambda termo: vistos.append(termo) or '')
+    with ThreadPoolExecutor(2) as e:
+        list(e.map(n.carregar_imagens, [['livro'], ['livro']]))
+    assert vistos == ['livro']
+    assert (tmp_path / 'indice.json').exists()
+    assert not (tmp_path / 'indice.tmp').exists()
