@@ -72,19 +72,27 @@ def exige_ia():
         raise n.ErroIA('A IA não está configurada neste site.')
 
 
-@app.get('/saude')
+@app.get('/saude', dependencies=dentro)
 def saude():
-    return {'ok': True, 'ia': bool(n.CHAVE_GROQ)}
+    return {'ok': True}
 
 
 @app.post('/adaptar', dependencies=dentro)
 def adaptar(d: Adaptar):
-    if d.ia:
-        exige_ia()
     t = reduzir_identificadores(d.texto.strip()) if d.ia else d.texto.strip()
     if not t:
         raise HTTPException(422, 'Texto vazio.')
-    r = n.completar(n.adaptar_ia(n.MODELO, '', t, d.perfil, '') if d.ia else n.adaptar_regras(t), t)
+    fallback = False
+    if d.ia:
+        try:
+            exige_ia()
+            resultado = n.adaptar_ia(n.MODELO, '', t, d.perfil, '')
+        except n.ErroIA:
+            resultado, fallback = n.adaptar_regras(t), True
+    else:
+        resultado = n.adaptar_regras(t)
+    r = n.completar(resultado, t)
+    r['fallback'] = fallback
     r['expr'] = [[b, c] for _, b, c in r['expr']]
     r['glosas'] = [n.glosa(s) for s in r['frases']]
     r['diff'] = n.diferenca(t, ' '.join(r['frases']))
@@ -96,11 +104,17 @@ def historia(d: Historia):
     t = reduzir_identificadores(d.texto.strip()) if d.ia else d.texto.strip()
     r = n.adaptar_regras(t)
     r['original'] = t
+    foco = reduzir_identificadores(d.foco) if d.ia else d.foco
+    fallback = False
     if d.ia:
-        exige_ia()
-        h = n.historia_ia(n.MODELO, '', r, reduzir_identificadores(d.foco), d.personagem, '', d.verbal, d.le, d.perfil)
+        try:
+            exige_ia()
+            h = n.historia_ia(n.MODELO, '', r, foco, d.personagem, '', d.verbal, d.le, d.perfil)
+        except n.ErroIA:
+            h, fallback = n.historia_regras(r, foco, d.personagem, ''), True
     else:
-        h = n.historia_regras(r, d.foco, d.personagem, '')
+        h = n.historia_regras(r, foco, d.personagem, '')
+    h['fallback'] = fallback
     h['falta'], h['demais'] = n.conferir(r['original'], [*h['paginas'], *h['real']])
     h['fatos'] = r['frases']
     return h

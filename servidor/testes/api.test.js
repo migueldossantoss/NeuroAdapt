@@ -20,7 +20,7 @@ const google = await ouvir(18081, (a, b, c) => {
   b.writeHead(ok ? 200 : 400).end(JSON.stringify({ id_token: parte+'.'+assinatura }));
 });
 const visto = [];
-const falsaIa = await ouvir(18082, (a, b, c) => { visto.push([a.url, a.headers['x-segredo'], c]); b.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: 1 })); });
+const falsaIa = await ouvir(18082, (a, b, c) => { visto.push([a.url, a.headers['x-segredo'], c]); b.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: a.url === '/saude' ? true : 1 })); });
 Object.assign(process.env, { PORT: String(P), DATABASE_URL: process.env.TEST_DATABASE_URL, CHAVE_DADOS: 'chave-de-teste-com-mais-de-32-caracteres!!', SEGREDO_INTERNO: seg, IA_URL: 'http://127.0.0.1:18082', LOGIN_TESTE: '1', LIMITE_IA_CONTA_HORA: '3',
   GOOGLE_CLIENT_ID: 'cid', GOOGLE_CLIENT_SECRET: 'seg', GOOGLE_AUTH_URL: 'http://localhost:18081/a', GOOGLE_TOKEN_URL: 'http://localhost:18081/t', GOOGLE_JWKS_URL: 'http://localhost:18081/jwks' });
 const { app } = await import('../src/app.js'), { limpar, migrar, pool, q } = await import('../src/banco.js');
@@ -119,4 +119,15 @@ test('cotas persistentes e concorrentes', async () => {
   const r=await Promise.all(Array.from({length:8},()=>reservar('test','ficticio',600,3)));
   assert.equal(r.filter(Boolean).length,3);
   assert.equal(await reservar('test','ficticio',600,3),false);
+});
+
+ test('liveness e prontidão sem consulta externa', async () => {
+  const a = await vai('', 'GET', '/vivo');
+  assert.equal(a.status, 200);
+  const b = await vai('', 'GET', '/saude');
+  assert.equal(b.status, 200);
+  assert.deepEqual(await b.json(), {ok:true});
+  assert.equal(b.headers.get('cache-control'), 'no-store');
+  assert.equal(visto.at(-1)[0], '/saude');
+  assert.equal(visto.at(-1)[1], seg);
 });

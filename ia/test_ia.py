@@ -75,3 +75,26 @@ def test_groq_conversa_reduz_dados_em_texto_e_falas(monkeypatch):
     assert r.status_code == 200
     conteudo = str(pedidos)
     assert 'Mariana' not in conteudo and 'teste@exemplo.com' not in conteudo
+
+
+def test_saude_sem_consultar_provedor(monkeypatch):
+    monkeypatch.setattr(n, 'pedir', lambda *a, **k: (_ for _ in ()).throw(AssertionError('rede proibida')))
+    assert c.get('/saude').json() == {'ok': True}
+    assert TestClient(main.app).get('/saude').status_code == 403
+
+
+def test_fallback_quando_provedor_falha(monkeypatch):
+    def falha(*a, **k):
+        raise n.ErroIA('provedor indisponível fictício')
+    monkeypatch.setattr(n, 'pedir', falha)
+    r = c.post('/adaptar', json={'texto': CONSULTA, 'ia': True}).json()
+    assert r['fallback'] and r['motor'] == 'regras' and r['preservado'] == 100
+    h = c.post('/historia', json={'texto': CONSULTA, 'foco': 'Mario', 'ia': True}).json()
+    assert h['fallback'] and not h['ia'] and not h['falta']
+    assert c.post('/conversar', json={'texto': CONSULTA, 'falas': [{'quem':'user','texto':'Quando?'}]}).status_code == 503
+
+
+def test_fallback_sem_chave(monkeypatch):
+    monkeypatch.setattr(n, 'CHAVE_GROQ', '')
+    r = c.post('/adaptar', json={'texto': CONSULTA, 'ia': True}).json()
+    assert r['fallback'] and r['motor'] == 'regras'

@@ -5,6 +5,7 @@ import { q } from './banco.js';
 import { config } from './config.js';
 import { entrada, quem } from './entrada.js';
 import { api, ia } from './rotas.js';
+import { prontidao } from './saude.js';
 
 export const app = express();
 app.disable('x-powered-by');
@@ -17,7 +18,18 @@ app.use(helmet({
 }));
 app.use((_q, res, next) => { res.set('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(), payment=(), usb=()'); next(); });
 
-app.get('/saude', async (_q, res) => { await q('select 1'); res.json({ ok: true }); });
+const pronto = prontidao(
+  async () => { await q({ text: 'select 1', query_timeout: 2500 }); return true; },
+  async () => {
+    const r = await fetch(config.ia + '/saude', { headers: { 'X-Segredo': config.segredoInterno }, signal: AbortSignal.timeout(2000), redirect: 'error' });
+    return r.ok && (await r.json()).ok === true;
+  }
+);
+app.get('/vivo', (_q, res) => res.set('Cache-Control', 'no-store').json({ ok: true }));
+app.get('/saude', async (_q, res) => {
+  const ok = await pronto();
+  res.set('Cache-Control', 'no-store').status(ok ? 200 : 503).json({ ok });
+});
 app.use('/auth', rateLimit({ windowMs: 600_000, limit: 200 }), entrada);
 
 // Pedidos que mudam algo só valem se vierem do próprio site.

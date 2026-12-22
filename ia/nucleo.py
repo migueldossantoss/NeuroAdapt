@@ -331,7 +331,7 @@ def pedir(modelo, mensagens, como_json=True, chave='', nome=''):
     if como_json:
         corpo['response_format'] = {'type': 'json_object'}
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, json.dumps(corpo).encode(), cab), timeout=90) as x:
+        with urllib.request.urlopen(urllib.request.Request(url, json.dumps(corpo).encode(), cab), timeout=20) as x:
             j = json.load(x)
         texto = j['choices'][0]['message']['content']
         if not texto.strip():

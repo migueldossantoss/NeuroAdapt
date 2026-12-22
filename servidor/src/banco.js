@@ -1,9 +1,10 @@
 import { readdir, readFile } from 'node:fs/promises';
 import pg from 'pg';
 import { config } from './config.js';
+import { opcoesBanco } from './conexao.js';
 
-export const pool = new pg.Pool({ connectionString: config.banco, max: 8, connectionTimeoutMillis: 10_000, query_timeout: 15_000, ssl: config.bancoSsl ? { rejectUnauthorized: true } : undefined });
-pool.on('error', x => console.error('banco:', x.message));
+export const pool = new pg.Pool(opcoesBanco(config.banco, config.producao, config.bancoSsl));
+pool.on('error', () => console.error('banco: falha de conexão ociosa'));
 export const q = (sql, v) => pool.query(sql, v).then(r => r.rows);
 
 // Tudo em uma transação só: funciona também com bancos que usam um intermediário de conexões (pooler).
