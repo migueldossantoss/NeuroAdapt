@@ -15,3 +15,9 @@ services:
         value: "90"
       - key: LIMITE_IA_VISITANTE_HORA
         value: "15"
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: SEGREDO_SESSAO
+        generateValue: true

@@ -11,12 +11,14 @@ IA: clique no botão do cérebro e escolha uma das duas.
   Groq (internet, gratuita, com limite diário): cole a sua chave na janela do programa.
   Ollama (roda neste computador): deixe o Ollama aberto e escolha o modelo.
 """
+import base64
 import difflib
 import hashlib
 import html
 import json
 import os
 import re
+import secrets
 import socket
 import subprocess
 import sys
@@ -37,6 +39,13 @@ CHAVE_SERVIDOR = os.environ.get('GROQ_API_KEY', '').strip() if ONLINE else ''
 LIMITE_DIA = int(os.environ.get('LIMITE_IA_DIA', '90'))
 LIMITE_HORA = int(os.environ.get('LIMITE_IA_VISITANTE_HORA', '15'))
 MAX_TEXTO = 6000 if ONLINE else 20000
+GOOGLE_ID = os.environ.get('GOOGLE_CLIENT_ID', '').strip()
+GOOGLE_SEGREDO = os.environ.get('GOOGLE_CLIENT_SECRET', '').strip()
+GOOGLE_ENTRAR = os.environ.get('GOOGLE_AUTH_URL', 'https://accounts.google.com/o/oauth2/v2/auth')
+GOOGLE_TOKEN = os.environ.get('GOOGLE_TOKEN_URL', 'https://oauth2.googleapis.com/token')
+TEM_GOOGLE = bool(ONLINE and GOOGLE_ID and GOOGLE_SEGREDO)
+ENDERECO = os.environ.get('RENDER_EXTERNAL_URL', 'http://localhost:' + os.environ.get('PORT', '10000')).rstrip('/')
+VOLTA_GOOGLE = ENDERECO + '/auth/google/callback'
 ARASAAC = os.environ.get('ARASAAC_URL', 'https://api.arasaac.org/api')
 ARASAAC_IMG = os.environ.get('ARASAAC_IMG', 'https://static.arasaac.org')
 IMAGENS = PASTA / 'imagens'
@@ -62,6 +71,8 @@ def preparar():
 
 try:
     from nicegui import app, background_tasks, run, ui
+    from starlette.requests import Request
+    from starlette.responses import RedirectResponse
 except ImportError:
     preparar()
 
@@ -682,6 +693,10 @@ h2,h3,h4,p{letter-spacing:inherit}h2{line-height:1.25;font-weight:700}
 .so .pic{width:190px}.uma .pic,.palco .pic.img{width:190px}.livro .pic.img{width:150px}.sem-ler .pic.img{width:190px}
 .imgs{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}.imgs button{font-size:16px}.facil{grid-template-columns:110px 1fr}.sub a{color:var(--az)}
 .demo{margin-bottom:0;font-size:13.5px}.demo .q-toggle__label{color:var(--t);font-size:14px}
+.entrada{max-width:560px;margin:0 auto;padding:7vh 18px 40px!important;display:grid;gap:16px}.entrada h1{font-size:34px;margin-top:10px}.entrada a,.janela a{color:var(--az)}.entrada .sub{font-size:14.5px}
+.entrada form{display:grid;gap:12px}.papel{display:flex;gap:14px;align-items:center;border:1px solid var(--l);border-radius:12px;background:var(--p);padding:16px;cursor:pointer}.papel:has(:checked){border-color:var(--g2);background:color-mix(in srgb,var(--g) 16%,var(--p))}
+.papel svg.i{width:30px;height:30px}.papel b{display:block;font-size:18px}.papel small{color:var(--m);font-size:14.5px}.entrada input{width:20px;height:20px;accent-color:var(--g);flex:none}.maior{display:flex;gap:10px;align-items:center;padding:6px 2px;font-size:16px}
+.entrada form button{min-height:50px;font-size:17px}.alerta{border-color:#f59e0b;color:var(--t)}.conta{max-width:150px;overflow:hidden}
 '''
 LOGO = ('<svg viewBox="0 0 30 30"><rect width="30" height="30" rx="6" fill="#5f9e7e"/><path d="M8 21.5V9.5q0-1.5 1.2-.4l11.6 11.8q1.2 1.1 1.2-.4V8.5" '
         'fill="none" stroke="#10150f" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>')
@@ -763,6 +778,128 @@ L.forEach(([id,t])=>{const u=new SpeechSynthesisUtterance(t);u.lang="pt-BR";u.ra
 u.onstart=()=>m(true);u.onend=u.onerror=()=>m(false);speechSynthesis.speak(u)})'''
 
 
+# ---------------------------------------------------------------- entrada (só na internet)
+FONTES = '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;700;800&family=Atkinson+Hyperlegible+Mono:wght@400;600&family=JetBrains+Mono:wght@400;600&family=Fraunces:opsz,wght@9..144,600;9..144,700&display=swap">'
+PAPEIS = {'responsavel': ('Sou responsável', 'Mãe, pai, professor ou terapeuta. Você preenche o hiperfoco e lê a história junto com quem ainda não sabe ler.', 'users'),
+          'eu': ('Vou usar para mim', 'Sei ler e quero adaptar os meus próprios textos.', 'user')}
+AVISOS = {'cancelado': 'A entrada com o Google foi cancelada.', 'expirou': 'A entrada demorou demais ou foi aberta em outra aba. Tente de novo.',
+          'google': 'O Google não confirmou a conta. Tente de novo.', 'idade': 'Para entrar, é preciso ter 18 anos ou mais. Peça ajuda a um responsável.'}
+
+
+def conta_de(request):
+    c = request.session.get('conta')
+    return c if isinstance(c, dict) and c.get('papel') in PAPEIS and c.get('ate', 0) > time.time() else None
+
+
+def b64(b):
+    return base64.urlsafe_b64encode(b).rstrip(b'=').decode()
+
+
+def ler_conta_google(codigo, verificador, nonce):
+    """Troca o código por uma identidade, direto com o Google, e confere se ela é mesmo para este site."""
+    corpo = urllib.parse.urlencode(dict(code=codigo, client_id=GOOGLE_ID, client_secret=GOOGLE_SEGREDO, redirect_uri=VOLTA_GOOGLE,
+                                        grant_type='authorization_code', code_verifier=verificador)).encode()
+    with urllib.request.urlopen(urllib.request.Request(GOOGLE_TOKEN, corpo), timeout=15) as x:
+        meio = json.load(x)['id_token'].split('.')[1]
+    d = json.loads(base64.urlsafe_b64decode(meio + '=' * (-len(meio) % 4)))
+    certo = (d.get('iss') in ('https://accounts.google.com', 'accounts.google.com') and d.get('aud') == GOOGLE_ID and d.get('exp', 0) > time.time()
+             and secrets.compare_digest(str(d.get('nonce', '')), nonce) and d.get('email_verified') is True and d.get('sub'))
+    if not certo:
+        raise ValueError('identidade recusada')
+    return d
+
+
+def abrir_conta(request, papel, ident, nome='', email=''):
+    request.session.clear()
+    request.session['conta'] = dict(papel=papel, id=hashlib.sha256(ident.encode()).hexdigest()[:24], nome=nome[:40], email=email[:120], ate=int(time.time()) + 12 * 3600)
+
+
+def rotas_de_entrada():
+    @app.get('/entrar/ir')
+    def ir(request: Request, papel: str = '', adulto: str = ''):
+        if papel not in PAPEIS:
+            return RedirectResponse('/entrar', 303)
+        if adulto != '1':
+            return RedirectResponse('/entrar?aviso=idade', 303)
+        if not TEM_GOOGLE:
+            ip = request.headers.get('x-forwarded-for', '').split(',')[0].strip() or (request.client.host if request.client else '')
+            abrir_conta(request, papel, 'ip:' + SAL.hex() + ip)
+            return RedirectResponse('/', 303)
+        estado, nonce, ver = secrets.token_urlsafe(24), secrets.token_urlsafe(24), secrets.token_urlsafe(48)
+        request.session.clear()
+        request.session['entrada'] = dict(estado=estado, nonce=nonce, ver=ver, papel=papel, ate=int(time.time()) + 600)
+        return RedirectResponse(GOOGLE_ENTRAR + '?' + urllib.parse.urlencode(dict(
+            client_id=GOOGLE_ID, redirect_uri=VOLTA_GOOGLE, response_type='code', scope='openid email profile', state=estado, nonce=nonce, prompt='select_account',
+            code_challenge=b64(hashlib.sha256(ver.encode()).digest()), code_challenge_method='S256')), 303)
+
+    @app.get('/auth/google/callback')
+    def volta(request: Request, code: str = '', state: str = '', error: str = ''):
+        p = request.session.pop('entrada', None)
+        if not p or p['ate'] < time.time() or not secrets.compare_digest(p['estado'].encode(), state.encode()):
+            return RedirectResponse('/entrar?aviso=expirou', 303)
+        if error or not code:
+            return RedirectResponse('/entrar?aviso=cancelado', 303)
+        try:
+            d = ler_conta_google(code, p['ver'], p['nonce'])
+        except (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError):
+            return RedirectResponse('/entrar?aviso=google', 303)
+        abrir_conta(request, p['papel'], 'google:' + d['sub'], str(d.get('given_name') or d.get('name') or ''), str(d.get('email') or ''))
+        return RedirectResponse('/', 303)
+
+    @app.get('/papel/{papel}')
+    def mudar_papel(request: Request, papel: str):
+        c = conta_de(request)
+        if c and papel in PAPEIS:
+            request.session['conta'] = dict(c, papel=papel)
+        return RedirectResponse('/', 303)
+
+    @app.get('/sair')
+    def sair(request: Request):
+        request.session.clear()
+        return RedirectResponse('/entrar', 303)
+
+
+@ui.page('/entrar', title='Entrar no NeuroAdapt')
+def entrar(request: Request, aviso: str = ''):
+    if not ONLINE or conta_de(request):
+        return RedirectResponse('/', 303)
+    ui.add_head_html(FONTES)
+    ui.add_css(CSS)
+    ui.dark_mode(True)
+    ui.query('body').classes('escuro')
+    botao_txt = 'Entrar com o Google' if TEM_GOOGLE else 'Continuar sem conta'
+    papeis = ''.join(f'<label class="papel"><input type="radio" name="papel" value="{k}" required {"checked" if k == "responsavel" else ""}>{ic(i)}<span><b>{n}</b><small>{d}</small></span></label>' for k, (n, d, i) in PAPEIS.items())
+    with caixa('entrada', 'main'):
+        peca('div', LOGO + 'NeuroAdapt', 'marca')
+        peca('h1', 'Quem vai usar?')
+        if aviso in AVISOS:
+            peca('div', AVISOS[aviso], 'aviso alerta', role='alert')
+        peca('form', papeis + '<label class="maior"><input type="checkbox" name="adulto" value="1" required><span>Tenho 18 anos ou mais.</span></label>'
+             f'<button class="verde" type="submit">{botao_txt}</button>', action='/entrar/ir', method='get')
+        if not TEM_GOOGLE:
+            peca('p', 'O login com o Google ainda não foi configurado neste site.', 'sub')
+        peca('p', 'Tem menos de 18 anos? Peça a um responsável para entrar com você. <a href="/privacidade">Como cuidamos dos dados</a>', 'sub')
+
+
+@ui.page('/privacidade', title='Privacidade no NeuroAdapt')
+def privacidade():
+    ui.add_head_html(FONTES)
+    ui.add_css(CSS)
+    ui.dark_mode(True)
+    ui.query('body').classes('escuro')
+    with caixa('entrada', 'main'):
+        peca('div', LOGO + 'NeuroAdapt', 'marca')
+        peca('h1', 'Como cuidamos dos dados')
+        for t, d in (('Conta Google', 'Recebemos do Google o seu nome, o seu e-mail e um código da conta. Eles ficam em um cookie no seu navegador por até 12 horas, só para manter você conectado. Não vemos a sua senha, os seus e-mails nem os seus arquivos.'),
+                     ('Textos, nomes e hiperfoco', 'Ficam só na memória enquanto a página está aberta. Não são gravados pelo NeuroAdapt.'),
+                     ('IA', 'Vem desligada. Se você ligar, o texto e o hiperfoco são enviados ao Groq. O que estiver no campo Nome não é enviado.'),
+                     ('Imagens', 'Palavras soltas do texto são enviadas ao ARASAAC para buscar os desenhos.'),
+                     ('Limite de uso', 'Contamos quantas vezes cada conta usou a IA na última hora, com um código no lugar do e-mail.'),
+                     ('O que não colar', 'Nomes, CPF, telefone, endereço e diagnóstico. Este site é uma demonstração.')):
+            peca('div', f'<h4>{t}</h4><p>{d}</p>', 'bl')
+        peca('p', '<a href="/">Voltar</a>')
+
+
 PADRAO = dict(texto=EXEMPLO, perfil='tea', vista='adaptado', le=True, verbal=True, nome='', foco='', personagem=True, claro=False, quadro=[],
               modelo='', chave='', fs='16px', lh='1.6', ls='0em', contraste=False)
 
@@ -777,13 +914,17 @@ def ler_dados():
 
 
 @ui.page('/')
-async def pagina():
+async def pagina(request: Request):
+    conta = conta_de(request) if ONLINE else None
+    if ONLINE and not conta:
+        return RedirectResponse('/entrar', 303)
     S = ler_dados()
+    if conta and conta['papel'] == 'responsavel':
+        S.update(le=False, vista='historia')
     M = dict(area='adaptar', r=None, h=None, pag=0, passo=0, slide=0, feitos=set(), modelo=None, modelos=[], conversa=[], ocupado=False, camera=False, baixando=False, avisou=False, chave_img=None, frase='Olá! Eu uso Libras.', vez=0)
 
     cliente = ui.context.client
-    pedido = cliente.request
-    visitante = pedido.headers.get('x-forwarded-for', '').split(',')[0].strip() or (pedido.client.host if pedido.client else '')
+    visitante = conta['id'] if conta else ''
 
     # Falam direto com a página: continuam valendo depois que um pedaço da tela é redesenhado.
     def avisar(msg):
@@ -809,7 +950,7 @@ async def pagina():
         ARQUIVO.chmod(0o600)
         ARQUIVO.write_text(json.dumps(S, ensure_ascii=False, indent=1), 'utf8')
 
-    ui.add_head_html('<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;500;700;800&family=Atkinson+Hyperlegible+Mono:wght@400;600&family=JetBrains+Mono:wght@400;600&family=Fraunces:opsz,wght@9..144,600;9..144,700&display=swap">')
+    ui.add_head_html(FONTES)
     ui.add_css(CSS)
     escuro = ui.dark_mode(not S['claro'])
     corpo = ui.query('body')
@@ -889,6 +1030,8 @@ async def pagina():
         await adaptar()
 
     async def trocar_leitura(v):
+        if not v and conta and conta['papel'] != 'responsavel':
+            return so_responsavel.open()
         S['le'] = v
         S['vista'] = 'adaptado' if v else ('historia' if S['perfil'] == 'tea' else 'imagens')
         salvar()
@@ -973,6 +1116,8 @@ async def pagina():
             botao('', atalhos.open, 'keyboard', 'quad', aria_label='Atalhos de teclado')
             botao('', abrir_motor, 'brain', 'quad', aria_label='Escolher quem adapta: regras ou IA')
             botao('Acessibilidade', acess.open, 'person-standing', 'verde')
+            if conta:
+                botao(conta['nome'] or 'Conta', janela_conta.open, 'user', 'conta', aria_label='Minha conta')
 
     @ui.refreshable
     def perfis():
@@ -1026,7 +1171,7 @@ async def pagina():
             contagem()
             if ONLINE:
                 with caixa('aviso demo'):
-                    peca('div', '<b>Demonstração, para uso por um adulto.</b> Não cole nomes, CPF, telefone, endereço nem diagnóstico. Nada fica salvo: ao fechar a página, tudo some.')
+                    peca('div', '<b>Demonstração, para uso por um adulto.</b> Não cole nomes, CPF, telefone, endereço nem diagnóstico. Os textos não ficam salvos: ao fechar a página, eles somem.')
                     if CHAVE_SERVIDOR:
                         ui.switch('Usar IA (envia o texto e o hiperfoco ao Groq)', value=bool(M['modelo']), on_change=lambda ev: trocar_ia(ev.value))
             with caixa('linha'):
@@ -1429,6 +1574,21 @@ async def pagina():
             S[k] = ev.value
             aparencia()
         return f
+    with ui.dialog() as so_responsavel, caixa('janela'):
+        peca('h2', 'Chame um responsável')
+        peca('p', 'Quando a pessoa não sabe ler, quem usa esta parte é a mãe, o pai, o professor ou o terapeuta. Ele escreve o hiperfoco e lê a história junto.')
+        with caixa('linha'):
+            botao('Sou o responsável', lambda: ui.navigate.to('/papel/responsavel'), 'users', 'verde')
+            botao('Voltar', so_responsavel.close)
+    with ui.dialog() as janela_conta, caixa('janela'):
+        if conta:
+            peca('h2', e(conta['nome'] or 'Sem conta'))
+            peca('p', (e(conta['email']) + '<br>' if conta['email'] else '') + PAPEIS[conta['papel']][0], 'sub')
+            outro = 'eu' if conta['papel'] == 'responsavel' else 'responsavel'
+            with caixa('linha'):
+                botao('Mudar para: ' + PAPEIS[outro][0], lambda: ui.navigate.to('/papel/' + outro))
+                botao('Sair', lambda: ui.navigate.to('/sair'))
+                botao('Fechar', janela_conta.close, classe='verde')
     with ui.dialog() as acess, caixa('janela'):
         peca('h2', 'Acessibilidade')
         for k, rot, op in (('fs', 'Tamanho da letra', {'16px': 'Normal', '19px': 'Grande', '23px': 'Muito grande'}), ('lh', 'Espaço entre linhas', {'1.6': 'Normal', '2': 'Maior', '2.4': 'Bem maior'}),
@@ -1548,6 +1708,11 @@ if __name__ in ('__main__', '__mp_main__'):
     IMAGENS.mkdir(parents=True, exist_ok=True)
     app.add_media_files('/imagens', IMAGENS)
     app.get('/saude')(lambda: {'ok': True})
+    seguranca = {}
+    if ONLINE:
+        rotas_de_entrada()
+        seguranca = dict(storage_secret=os.environ.get('SEGREDO_SESSAO') or secrets.token_hex(32),
+                         session_middleware_kwargs=dict(https_only=ENDERECO.startswith('https'), same_site='lax', max_age=12 * 3600))
     print(f'NeuroAdapt aberto em http://localhost:{porta}  (para fechar: Ctrl C)', flush=True)
     ui.run(host='0.0.0.0' if ONLINE else '127.0.0.1', port=porta, title='NeuroAdapt', language='pt-BR', reload=False, tailwind=False, favicon=LOGO.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" '),
-           show=not ONLINE and '--sem-abrir' not in sys.argv, show_welcome_message=False)
+           show=not ONLINE and '--sem-abrir' not in sys.argv, show_welcome_message=False, **seguranca)
