@@ -50,13 +50,15 @@ export async function sair(req, res) {
 }
 
 export const entrada = Router();
+entrada.use((_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 const volta = (res, aviso) => res.redirect(303, '/?aviso=' + aviso);
 const pedido = req => PAPEIS.includes(req.query.papel) ? req.query.papel : null;
 
 entrada.get('/google', (req, res) => {
   const papel = pedido(req);
   if (!papel) return volta(res, 'papel');
-  if (req.query.adulto !== '1' || req.query.versao !== VERSAO_AUTORIZACAO) return volta(res, 'idade');
+  if (req.query.adulto !== '1') return volta(res, 'idade');
+  if (req.query.versao !== VERSAO_AUTORIZACAO) return volta(res, 'versao');
   if (!config.temGoogle) return volta(res, 'sem-google');
   const estado = sorteio(24), nonce = sorteio(24), ver = sorteio(48);
   por(res, IDA, fechar({ estado, nonce, ver, papel, ate: Date.now() + 600_000 }, 'ida').toString('base64url'), 600);
@@ -70,14 +72,24 @@ entrada.get('/google/callback', async (req, res) => {
   por(res, IDA, '', 0);
   if (p.ate < Date.now() || !igual(p.estado, req.query.state || '')) return volta(res, 'expirou');
   if (typeof req.query.code !== 'string') return volta(res, 'cancelado');
+  let d;
+  let etapa = 'troca_token';
   try {
     const r = await fetch(config.google.token, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15_000), body: new URLSearchParams({
       code: req.query.code, client_id: config.google.id, client_secret: config.google.segredo, redirect_uri: config.endereco + '/auth/google/callback', grant_type: 'authorization_code', code_verifier: p.ver }) });
-    if (!r.ok) throw Error('token recusado');
+    if (!r.ok) { console.error('login: token HTTP', r.status); return volta(res, 'google'); }
     const { id_token } = await r.json();
-    const d = validarToken(id_token, await chavesGoogle(config.googleJwks), config.google.id, p.nonce);
+    etapa = 'chaves_google';
+    const chaves = await chavesGoogle(config.googleJwks);
+    etapa = 'identidade';
+    d = validarToken(id_token, chaves, config.google.id, p.nonce);
+  } catch { console.error('login: falha', etapa); return volta(res, 'google'); }
+  try {
     await entrarNaConta(res, { sub: d.sub, nome: d.given_name || d.name, email: d.email, papel: p.papel });
-  } catch (x) { console.error('login: identidade recusada'); return volta(res, 'google'); }
+  } catch (x) {
+    const codigo = typeof x?.code === 'string' && /^[0-9A-Z]{5}$/.test(x.code) ? x.code : 'SEM_CODIGO';
+    console.error('login: falha ao abrir sessão', codigo); return volta(res, 'banco');
+  }
   res.redirect(303, '/app');
 });
 

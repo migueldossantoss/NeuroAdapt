@@ -51,7 +51,7 @@ app.get('/imagens/:nome', async (req, res) => {
   if (!r.ok) return res.sendStatus(404);
   res.set({ 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=2592000' }).send(Buffer.from(await r.arrayBuffer()));
 });
-app.use(express.static(config.web, { extensions: ['html'], maxAge: '1h', setHeaders(res, file) { if (/\.(html|js|css)$/.test(file)) res.set('Cache-Control','no-cache'); } }));
+app.use(express.static(config.web, { extensions: ['html'], maxAge: '1h', setHeaders(res, file) { if (/(?:^|\/)(index\.html|entrada\.js)$/.test(file)) res.set('Cache-Control','no-store'); else if (/\.(html|js|css)$/.test(file)) res.set('Cache-Control','no-cache'); } }));
 app.use((_q, res) => res.status(404).type('text').send('Página não encontrada.'));
 app.use((x, req, res, _next) => {
   const s = x.status || x.statusCode || 500;

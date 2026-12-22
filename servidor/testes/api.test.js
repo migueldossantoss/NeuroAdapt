@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { createServer } from 'node:http';
+import { readFileSync } from 'node:fs';
 import { after, before, test } from 'node:test';
 
 const db = new URL(process.env.TEST_DATABASE_URL || 'postgresql://invalid.invalid/db');
@@ -32,7 +33,7 @@ const falsaIa = await ouvir(18082, (a, b, c) => {
   };
   if (bloqueioIa) bloqueioIa.then(responder); else if (atrasoIa) setTimeout(responder, atrasoIa); else responder();
 });
-Object.assign(process.env, { PORT: String(P), DATABASE_URL: process.env.TEST_DATABASE_URL, CHAVE_DADOS: 'chave-de-teste-com-mais-de-32-caracteres!!', SEGREDO_INTERNO: seg, IA_URL: 'http://127.0.0.1:18082', LOGIN_TESTE: '1', LIMITE_IA_CONTA_HORA: '3', IA_CONCORRENCIA:'3', ADAPTACAO_CONCORRENCIA:'8', NANO_BANANA_ATIVO:'0', NANO_BANANA_CUSTO_AUTORIZADO:'0', STUDIO_ATIVO:'1', STUDIO_GOOGLE_SUB:'77',
+Object.assign(process.env, { PORT: String(P), PASTA_WEB: new URL('../../web/',import.meta.url).pathname, DATABASE_URL: process.env.TEST_DATABASE_URL, CHAVE_DADOS: 'chave-de-teste-com-mais-de-32-caracteres!!', SEGREDO_INTERNO: seg, IA_URL: 'http://127.0.0.1:18082', LOGIN_TESTE: '1', LIMITE_IA_CONTA_HORA: '3', IA_CONCORRENCIA:'3', ADAPTACAO_CONCORRENCIA:'8', NANO_BANANA_ATIVO:'0', NANO_BANANA_CUSTO_AUTORIZADO:'0', STUDIO_ATIVO:'1', STUDIO_GOOGLE_SUB:'77',
   GOOGLE_CLIENT_ID: 'cid', GOOGLE_CLIENT_SECRET: 'seg', GOOGLE_AUTH_URL: 'http://localhost:18081/a', GOOGLE_TOKEN_URL: 'http://localhost:18081/t', GOOGLE_JWKS_URL: 'http://localhost:18081/jwks' });
 const { app } = await import('../src/app.js'), { limpar, migrar, pool, q } = await import('../src/banco.js');
 let s;
@@ -65,7 +66,41 @@ test('login com o Google e tentativas falsas', async () => {
   for (const m of ['aud', 'nonce', 'email', 'assinatura']) assert.equal((await tenta(m)).headers.get('location'), '/?aviso=google', m);
   assert.equal((await tenta('', 'outro')).headers.get('location'), '/?aviso=expirou');
   assert.equal((await vai('', 'GET', '/auth/google?papel=apoio')).headers.get('location'), '/?aviso=idade');
+  assert.equal((await vai('', 'GET', '/auth/google?papel=apoio&adulto=1')).headers.get('location'), '/?aviso=versao');
+  assert.equal((await vai('', 'GET', '/auth/google?papel=apoio&adulto=1&versao=antiga')).headers.get('location'), '/?aviso=versao');
 });
+test('formulário nativo envia declaração e versão sem JavaScript e preserva OAuth', async () => {
+  const pagina = await vai('', 'GET', '/');
+  assert.equal(pagina.status,200);
+  assert.equal(pagina.headers.get('cache-control'),'no-store');
+  const script = await vai('', 'GET', '/js/entrada.js?v=oauth-2');
+  assert.equal(script.status,200);
+  assert.equal(script.headers.get('cache-control'),'no-store');
+  const html = await pagina.text();
+  const form = html.match(/<form\b[^>]*id="fAdulto"[^>]*>[\s\S]*?<\/form>/)[0];
+  const atributos = tag => Object.fromEntries([...tag.matchAll(/([a-z-]+)="([^"]*)"/g)].map(m=>[m[1],m[2]]));
+  const f = atributos(form.match(/<form[^>]*>/)[0]);
+  assert.equal(f.action, '/auth/google'); assert.equal(f.method, 'get');
+  const entradas = [...form.matchAll(/<input[^>]*>/g)].map(m=>({ ...atributos(m[0]), required: /\brequired\b/.test(m[0]) }));
+  const adulto = entradas.find(x=>x.name==='adulto');
+  assert.equal(adulto.type,'checkbox'); assert.equal(adulto.required,true); assert.equal(adulto.value,'1');
+  const versao = entradas.find(x=>x.name==='versao'); assert.equal(versao.type,'hidden');
+  const papel = entradas.find(x=>x.name==='papel'&&x.value==='apoio');
+  const query = new URLSearchParams([[versao.name,versao.value],[adulto.name,adulto.value],[papel.name,papel.value]]);
+  const r = await vai('', 'GET', f.action+'?'+query);
+  assert.equal(r.status,303); assert.equal(r.headers.get('cache-control'),'no-store');
+  g.q = Object.fromEntries(new URL(r.headers.get('location')).searchParams); g.mau='';
+  assert.equal(g.q.code_challenge_method,'S256'); assert.equal(g.q.redirect_uri,U+'/auth/google/callback');
+  assert.ok(g.q.state && g.q.nonce && g.q.code_challenge);
+  const cb=await vai(pega(r,'ida'),'GET','/auth/google/callback?code=c&state='+g.q.state);
+  assert.equal(cb.headers.get('location'),'/app');
+  assert.equal(cb.headers.get('cache-control'),'no-store');
+  assert.equal((await (await vai(pega(cb,'sessao'),'GET','/api/eu')).json()).conta.papel,'apoio');
+  const js=readFileSync(new URL('../../web/js/entrada.js',import.meta.url),'utf8');
+  assert.doesNotMatch(js,/fAdulto['"]\)\.onsubmit/);
+  assert.match(html,/entrada\.js\?v=oauth-2/);
+});
+
 test('perfil exige autorização, fica cifrado e só o dono vê', async () => {
   const a = await entrar(1), b = await entrar(2);
   assert.equal((await vai(a, 'POST', '/api/perfis', { ...perfil, autorizado: false })).status, 422);
