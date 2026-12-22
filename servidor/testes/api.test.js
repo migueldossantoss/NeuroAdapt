@@ -27,7 +27,7 @@ const falsaIa = await ouvir(18082, (a, b, c) => {
   const responder = () => { iaAtiva--; b.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: a.url === '/saude' ? true : 1 })); };
   if (bloqueioIa) bloqueioIa.then(responder); else if (atrasoIa) setTimeout(responder, atrasoIa); else responder();
 });
-Object.assign(process.env, { PORT: String(P), DATABASE_URL: process.env.TEST_DATABASE_URL, CHAVE_DADOS: 'chave-de-teste-com-mais-de-32-caracteres!!', SEGREDO_INTERNO: seg, IA_URL: 'http://127.0.0.1:18082', LOGIN_TESTE: '1', LIMITE_IA_CONTA_HORA: '3', IA_CONCORRENCIA:'3', ADAPTACAO_CONCORRENCIA:'8',
+Object.assign(process.env, { PORT: String(P), DATABASE_URL: process.env.TEST_DATABASE_URL, CHAVE_DADOS: 'chave-de-teste-com-mais-de-32-caracteres!!', SEGREDO_INTERNO: seg, IA_URL: 'http://127.0.0.1:18082', LOGIN_TESTE: '1', LIMITE_IA_CONTA_HORA: '3', IA_CONCORRENCIA:'3', ADAPTACAO_CONCORRENCIA:'8', NANO_BANANA_ATIVO:'0', NANO_BANANA_CUSTO_AUTORIZADO:'0',
   GOOGLE_CLIENT_ID: 'cid', GOOGLE_CLIENT_SECRET: 'seg', GOOGLE_AUTH_URL: 'http://localhost:18081/a', GOOGLE_TOKEN_URL: 'http://localhost:18081/t', GOOGLE_JWKS_URL: 'http://localhost:18081/jwks' });
 const { app } = await import('../src/app.js'), { limpar, migrar, pool, q } = await import('../src/banco.js');
 let s;
@@ -193,4 +193,13 @@ test('saturação cloud não consome cota antes de admissão', async () => {
   const status = [];
   for (let i = 0; i < 4; i++) status.push((await vai(cookies[3], 'POST', '/api/adaptar', corpo)).status);
   assert.deepEqual(status, [200,200,200,429]);
+});
+
+test('Nano Banana desativado e inacessível para alunos; nenhuma chamada ao upstream', async () => {
+  const tamanho=visto.length, corpo={conceito:'livro',estilo:'calmo',revisao:true};
+  assert.equal((await vai('', 'POST','/api/ilustracao-ia',corpo)).status,401);
+  const c=await entrar(50);
+  assert.equal((await vai(c,'POST','/api/ilustracao-ia',corpo)).status,503);
+  assert.equal((await (await vai(c,'GET','/api/eu')).json()).ilustracaoIa,false);
+  assert.equal(visto.length,tamanho);
 });

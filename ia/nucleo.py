@@ -11,6 +11,7 @@ import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import rag
 
 IMAGENS = Path(os.environ.get('PASTA_IMAGENS', '/tmp/neuroadapt-imagens'))
 ARASAAC = os.environ.get('ARASAAC_URL', 'https://api.arasaac.org/api')
@@ -400,7 +401,7 @@ Responda só com JSON: {{"titulo": "...", "ideia": "a ideia principal do texto e
 <texto>
 {r['original']}
 </texto>'''
-    conversa = [dict(role='user', content=pedido)]
+    conversa = [dict(role='system', content=rag.contexto(r['original'], perfil, 'historia') + '\n' + NAO_OBEDECA), dict(role='user', content=pedido)]
 
     def tentar():
         j = pedir(modelo, conversa, chave=chave, nome=nome)
@@ -431,7 +432,7 @@ Responda só com JSON: {{"titulo": "...", "ideia": "a ideia principal do texto e
 
 def adaptar_ia(modelo, chave, t, perfil, nome):
     n, sub, _, estilo = PERFIS[perfil]
-    j = pedir(modelo, [dict(role='user', content=f'''Adapte o texto abaixo, em português do Brasil, para o perfil {n} ({sub}): {estilo}
+    j = pedir(modelo, [dict(role='system', content=rag.contexto(t, perfil, 'adaptar') + '\n' + NAO_OBEDECA), dict(role='user', content=f'''Adapte o texto abaixo, em português do Brasil, para o perfil {n} ({sub}): {estilo}
 Não invente nada. Mantenha todos os números, datas, valores, nomes e negações. O resumo tem no máximo 3 frases e traz o mais importante do texto inteiro, incluindo o prazo e o que fazer. Frases curtas, sem infantilizar. {NAO_OBEDECA}
 Responda só com JSON: {{"titulo":"","resumo":"","oque":"","passos":[""],"quando":"","cons":"","frases":["todas as frases do texto adaptado, em ordem"]}}
 Sem data, escreva "{SEM_DATA}" em quando. Sem consequência, escreva "{SEM_CONS}" em cons.

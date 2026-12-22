@@ -1,0 +1,10 @@
+{"grupo":"biblioteca","split":"train","perfil":"tea","entrada":"Entregue 2 livros até sexta-feira.","saida":"Entregue 2 livros até sexta-feira."}
+{"grupo":"escola","split":"train","perfil":"tdah","entrada":"Primeiro leia o enunciado. Depois responda 3 perguntas.","saida":"1. Leia o enunciado. 2. Responda 3 perguntas."}
+{"grupo":"material","split":"train","perfil":"dislexia","entrada":"É necessário anexar o comprovante de residência.","saida":"Junte um documento que comprove seu endereço."}
+{"grupo":"ciencia","split":"train","perfil":"di","entrada":"O gelo derrete quando recebe calor.","saida":"O gelo recebe calor. Então, o gelo derrete."}
+{"grupo":"mapa","split":"train","perfil":"visual","entrada":"O quadrado está acima do círculo.","saida":"O quadrado fica acima do círculo."}
+{"grupo":"aviso","split":"train","perfil":"libras","entrada":"A reunião começa às 9h.","saida":"A reunião começa às 9h."}
+{"grupo":"horario","split":"validation","perfil":"tea","entrada":"Não entre antes das 8h.","saida":"Não entre antes das 8h."}
+{"grupo":"quantidade","split":"validation","perfil":"tdah","entrada":"Traga 4 lápis e 1 caderno.","saida":"Traga 4 lápis. Traga 1 caderno."}
+{"grupo":"chuva","split":"test","perfil":"di","entrada":"As gotas caem das nuvens.","saida":"As gotas de água caem das nuvens."}
+{"grupo":"prazo","split":"test","perfil":"dislexia","entrada":"O prazo termina em 15/03/2027.","saida":"O prazo termina em 15/03/2027."}

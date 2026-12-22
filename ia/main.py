@@ -9,6 +9,8 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 import nucleo as n
+import rag
+import nano_banana
 from privacidade import reduzir_identificadores
 
 SEGREDO = os.environ.get('SEGREDO_INTERNO', '')
@@ -93,6 +95,7 @@ def adaptar(d: Adaptar):
         resultado = n.adaptar_regras(t)
     r = n.completar(resultado, t)
     r['fallback'] = fallback
+    r['rag'] = rag.referencias(t,d.perfil,'adaptar') if d.ia and not fallback else []
     r['expr'] = [[b, c] for _, b, c in r['expr']]
     r['glosas'] = [n.glosa(s) for s in r['frases']]
     r['diff'] = n.diferenca(t, ' '.join(r['frases']))
@@ -115,6 +118,7 @@ def historia(d: Historia):
     else:
         h = n.historia_regras(r, foco, d.personagem, '')
     h['fallback'] = fallback
+    h['rag'] = rag.referencias(t,d.perfil,'historia') if d.ia and not fallback else []
     h['falta'], h['demais'] = n.conferir(r['original'], [*h['paginas'], *h['real']])
     h['fatos'] = r['frases']
     return h
@@ -123,9 +127,9 @@ def historia(d: Historia):
 @app.post('/conversar', dependencies=dentro)
 def conversar(d: Conversa):
     exige_ia()
-    sis = (f'Você ajuda uma pessoa a entender um texto. Estilo: {n.PERFIS[d.perfil][3]} Responda em português do Brasil, em até 5 frases curtas, sem inventar. '
+    sis = (rag.contexto(d.texto,d.perfil,'conversar') + '\n' + f'Você ajuda uma pessoa a entender um texto. Estilo: {n.PERFIS[d.perfil][3]} Responda em português do Brasil, em até 5 frases curtas, sem inventar. '
            f'Se a resposta não estiver no texto, diga isso. {n.NAO_OBEDECA}\n<texto>\n{reduzir_identificadores(d.texto)}\n</texto>')
-    return {'texto': n.pedir(n.MODELO, [dict(role='system', content=sis)] + [dict(role=f.quem, content=reduzir_identificadores(f.texto)) for f in d.falas], False)}
+    return {'rag': rag.referencias(d.texto,d.perfil,'conversar'), 'texto': n.pedir(n.MODELO, [dict(role='system', content=sis)] + [dict(role=f.quem, content=reduzir_identificadores(f.texto)) for f in d.falas], False)}
 
 
 @app.post('/imagens', dependencies=dentro)
@@ -140,3 +144,16 @@ def imagem(nome: str):
     if not re.fullmatch(r'\d{1,9}\.png', nome) or not arq.exists():
         raise HTTPException(404, 'Imagem não encontrada.')
     return FileResponse(arq, media_type='image/png')
+
+
+class Ilustracao(BaseModel):
+    conceito: Literal['escola','livro','mochila','relogio','agua','casa','natureza','ciencia','rotina']
+    estilo: Literal['calmo','quadrinhos'] = 'calmo'
+
+
+@app.post('/ilustracao-ia', dependencies=dentro)
+def ilustracao_ia(d: Ilustracao):
+    try:
+        return nano_banana.gerar(d.conceito, d.estilo)
+    except nano_banana.Indisponivel:
+        raise HTTPException(503, 'Geração de imagens indisponível.')

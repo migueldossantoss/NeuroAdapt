@@ -26,6 +26,7 @@ export const config = {
   concorrenciaIa: inteiro('IA_CONCORRENCIA', 3, 16),
   concorrenciaLocal: inteiro('ADAPTACAO_CONCORRENCIA', 8, 32),
   concorrenciaImagens: inteiro('IMAGENS_CONCORRENCIA', 2, 8),
+  nanoBanana: e.NANO_BANANA_ATIVO === '1' && e.NANO_BANANA_CUSTO_AUTORIZADO === '1',
   metricas: e.METRICAS_LOCAIS === '1',
   iaPorHora: Number(e.LIMITE_IA_CONTA_HORA || 15),
   iaPorDia: Number(e.LIMITE_IA_DIA || 90),

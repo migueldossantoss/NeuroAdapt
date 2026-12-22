@@ -29,5 +29,5 @@ $('areas').onclick = ev => { const b = ev.target.closest('[data-a]'); if (b) ir(
 addEventListener('ir', ev => ir(ev.detail)); addEventListener('hashchange', () => { if (location.hash.slice(1) !== area) ir(location.hash.slice(1)); });
 addEventListener('keydown', ev => { if (area === 'apresentacao' && !/INPUT|TEXTAREA|SELECT/.test(ev.target.tagName) && !ev.target.isContentEditable && !$('janela').classList.contains('show') && !$('cinema').firstChild) { if (ev.key === 'ArrowRight') { ev.preventDefault(); $('prox')?.click(); } if (ev.key === 'ArrowLeft') { ev.preventDefault(); $('ant')?.click(); } } });
 addEventListener('pagehide', () => { calar(); desligar(); });
-try { S.conta = (await api('GET', '/eu')).conta; if (S.conta) S.alunos = await api('GET', '/perfis'); } catch (x) { aviso(x.message); }
+try { const eu = await api('GET', '/eu'); S.conta = eu.conta; S.ilustracaoIa = eu.ilustracaoIa === true; if (S.conta) S.alunos = await api('GET', '/perfis'); } catch (x) { aviso(x.message); }
 acoes(); ir(location.hash.slice(1));

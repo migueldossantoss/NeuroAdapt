@@ -9,3 +9,9 @@ web/dist/
 .env.*
 !.env.exemplo
 dados.json
+
+# Artefatos de treino locais
+*.safetensors
+*.gguf
+*.pt
+*.ckpt

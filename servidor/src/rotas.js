@@ -55,6 +55,7 @@ async function pedeIa(caminho, corpo) {
 }
 // Autorizar e validar antes de ocupar vaga. Sobrecarga não consome cota.
 const cloud = portao(config.concorrenciaIa), local = portao(config.concorrenciaLocal), imagens = portao(config.concorrenciaImagens);
+const ilustracoes = portao(1);
 export const capacidadeIa = () => ({ cloud: cloud.estado(), local: local.estado(), imagens: imagens.estado() });
 const seIa = (req, res, next) => req.body?.ia === true ? adulto(req, res, () => req.body.revisaoPrivacidade === true ? next() : res.status(422).json({ erro: 'Confirme a revisão de privacidade.' })) : next();
 const adaptarCom = (esquema, caminho) => async (req, res) => {
@@ -66,7 +67,7 @@ const adaptarCom = (esquema, caminho) => async (req, res) => {
   res.json(resultado);
 };
 
-api.get('/eu', (req, res) => res.json({ conta: req.conta && { nome: req.conta.nome, email: req.conta.email, papel: req.conta.papel }, google: config.temGoogle, teste: config.loginTeste }));
+api.get('/eu', (req, res) => res.json({ conta: req.conta && { nome: req.conta.nome, email: req.conta.email, papel: req.conta.papel }, google: config.temGoogle, teste: config.loginTeste, ilustracaoIa: config.nanoBanana }));
 api.post('/sair', async (req, res) => { await sair(req, res); res.json({ ok: true }); });
 api.post('/adaptar', seIa, adaptarCom(Adaptar, '/adaptar'));
 api.post('/historia', seIa, adaptarCom(Historia, '/historia'));
@@ -77,6 +78,16 @@ api.post('/conversar', adulto, async (req, res) => {
 api.post('/imagens', async (req, res) => {
   const corpo = valida(Imagens, req.body);
   res.json(await imagens.executar(() => pedeIa('/imagens', corpo)));
+});
+
+const Ilustracao = z.object({ conceito: z.enum(['escola','livro','mochila','relogio','agua','casa','natureza','ciencia','rotina']), estilo: z.enum(['calmo','quadrinhos']), revisao: z.literal(true) });
+api.post('/ilustracao-ia', adulto, async (req,res) => {
+  if(!config.nanoBanana) return res.status(503).json({erro:'Geração de imagens não habilitada.'});
+  const {conceito,estilo} = valida(Ilustracao,req.body);
+  res.json(await ilustracoes.executar(async () => {
+    if (!await reservar('ilustracao-conta',req.conta.id,86400,2) || !await reservar('ilustracao-global','global',86400,5)) throw Object.assign(Error('Limite diário de imagens atingido.'),{status:429});
+    return pedeIa('/ilustracao-ia',{conceito,estilo});
+  }));
 });
 
 /* ---- histórias com código ---- */
