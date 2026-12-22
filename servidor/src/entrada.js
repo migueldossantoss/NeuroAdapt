@@ -15,11 +15,14 @@ const ler = (req, nome) => parseCookie(req.headers.cookie || '')[nome] || '';
 const igual = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && timingSafeEqual(x, y); };
 
 export async function quem(req, _res, next) {
-  req.conta = null;
+  req.conta = null; req.studio = false;
   const s = ler(req, SESSAO);
   if (s) {
-    const [c] = await q('select c.id, c.papel, c.cifrado from sessoes s join contas c on c.id = s.conta_id where s.hash = $1 and s.expira_em > now() and c.adulto_versao = $2', [resumo(s), VERSAO_AUTORIZACAO]);
-    if (c) req.conta = { id: c.id, papel: c.papel, ...abrir(c.cifrado, 'conta:' + c.id) };
+    const [c] = await q('select c.id, c.papel, c.cifrado, c.google_hash from sessoes s join contas c on c.id = s.conta_id where s.hash = $1 and s.expira_em > now() and c.adulto_versao = $2', [resumo(s), VERSAO_AUTORIZACAO]);
+    if (c) {
+      req.conta = { id: c.id, papel: c.papel, ...abrir(c.cifrado, 'conta:' + c.id) };
+      if (config.studioAtivo && Buffer.isBuffer(c.google_hash) && c.google_hash.length === 32) req.studio = timingSafeEqual(c.google_hash, indice('google',config.studioSub));
+    }
   }
   next();
 }

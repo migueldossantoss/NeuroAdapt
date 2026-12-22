@@ -6,11 +6,12 @@ from typing import Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse, JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 import nucleo as n
 import rag
 import nano_banana
+import studio
 from privacidade import reduzir_identificadores
 
 SEGREDO = os.environ.get('SEGREDO_INTERNO', '')
@@ -157,3 +158,20 @@ def ilustracao_ia(d: Ilustracao):
         return nano_banana.gerar(d.conceito, d.estilo)
     except nano_banana.Indisponivel:
         raise HTTPException(503, 'Geração de imagens indisponível.')
+
+
+class ExperimentoStudio(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    tipo: Literal['rag','adaptacao','historia','seguranca']
+    cenario: Literal['biblioteca','rotina','ciencia']
+    perfil: Perfil
+
+
+@app.get('/studio/resumo', dependencies=dentro)
+def studio_resumo():
+    return studio.resumo()
+
+
+@app.post('/studio/experimento', dependencies=dentro)
+def studio_experimento(d: ExperimentoStudio):
+    return studio.executar(d.tipo,d.cenario,d.perfil)

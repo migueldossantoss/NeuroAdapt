@@ -20,14 +20,19 @@ const google = await ouvir(18081, (a, b, c) => {
   b.writeHead(ok ? 200 : 400).end(JSON.stringify({ id_token: parte+'.'+assinatura }));
 });
 const visto = [];
-let atrasoIa = 0, iaAtiva = 0, picoIa = 0, bloqueioIa;
+let atrasoIa = 0, iaAtiva = 0, picoIa = 0, bloqueioIa, studioMal=false;
 const falsaIa = await ouvir(18082, (a, b, c) => {
   visto.push([a.url, a.headers['x-segredo'], c]);
   iaAtiva++; picoIa = Math.max(picoIa, iaAtiva);
-  const responder = () => { iaAtiva--; b.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: a.url === '/saude' ? true : 1 })); };
+  const responder = () => {
+    iaAtiva--; let payload={ok:a.url==='/saude'?true:1};
+    if(a.url==='/studio/resumo') payload={versao:'studio-1',modelos:[],dataset:{splits:{train:6,validation:2,test:2}},rag:{documentos:[]},cenarios:[]};
+    if(a.url==='/studio/experimento') payload={...JSON.parse(c),motor:studioMal?'externo':'local',versao:'studio-1',checks:[{nome:'fictício',ok:true}],detalhes:{frases:['Texto fictício']}};
+    b.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(payload));
+  };
   if (bloqueioIa) bloqueioIa.then(responder); else if (atrasoIa) setTimeout(responder, atrasoIa); else responder();
 });
-Object.assign(process.env, { PORT: String(P), DATABASE_URL: process.env.TEST_DATABASE_URL, CHAVE_DADOS: 'chave-de-teste-com-mais-de-32-caracteres!!', SEGREDO_INTERNO: seg, IA_URL: 'http://127.0.0.1:18082', LOGIN_TESTE: '1', LIMITE_IA_CONTA_HORA: '3', IA_CONCORRENCIA:'3', ADAPTACAO_CONCORRENCIA:'8', NANO_BANANA_ATIVO:'0', NANO_BANANA_CUSTO_AUTORIZADO:'0',
+Object.assign(process.env, { PORT: String(P), DATABASE_URL: process.env.TEST_DATABASE_URL, CHAVE_DADOS: 'chave-de-teste-com-mais-de-32-caracteres!!', SEGREDO_INTERNO: seg, IA_URL: 'http://127.0.0.1:18082', LOGIN_TESTE: '1', LIMITE_IA_CONTA_HORA: '3', IA_CONCORRENCIA:'3', ADAPTACAO_CONCORRENCIA:'8', NANO_BANANA_ATIVO:'0', NANO_BANANA_CUSTO_AUTORIZADO:'0', STUDIO_ATIVO:'1', STUDIO_GOOGLE_SUB:'77',
   GOOGLE_CLIENT_ID: 'cid', GOOGLE_CLIENT_SECRET: 'seg', GOOGLE_AUTH_URL: 'http://localhost:18081/a', GOOGLE_TOKEN_URL: 'http://localhost:18081/t', GOOGLE_JWKS_URL: 'http://localhost:18081/jwks' });
 const { app } = await import('../src/app.js'), { limpar, migrar, pool, q } = await import('../src/banco.js');
 let s;
@@ -202,4 +207,53 @@ test('Nano Banana desativado e inacessível para alunos; nenhuma chamada ao upst
   assert.equal((await vai(c,'POST','/api/ilustracao-ia',corpo)).status,503);
   assert.equal((await (await vai(c,'GET','/api/eu')).json()).ilustracaoIa,false);
   assert.equal(visto.length,tamanho);
+});
+
+test('Studio exige proprietário Google verificado; aluno e outros adultos não acessam', async () => {
+  const fake=await entrar(77), tamanho=visto.length;
+  assert.equal((await vai('', 'GET','/api/studio/resumo')).status,401);
+  assert.equal((await vai(fake,'GET','/api/studio/resumo')).status,403);
+  assert.equal((await vai(fake,'POST','/api/studio/experimentos',{tipo:'rag',cenario:'rotina',perfil:'tea'})).status,403);
+  assert.equal((await (await vai(fake,'GET','/api/eu')).json()).studio,false);
+  assert.equal(visto.length,tamanho);
+});
+
+test('Studio registra apenas escolhas sintéticas, exporta e apaga resultados', async () => {
+  // Google simulado, assinatura RSA validada; sem autenticação externa.
+  g.mau='';
+  const i=await vai('','GET','/auth/google?papel=responsavel&adulto=1&versao=2026-12-22');
+  g.q=Object.fromEntries(new URL(i.headers.get('location')).searchParams);
+  const login=await vai(pega(i,'ida'),'GET','/auth/google/callback?code=c&state='+g.q.state);
+  const owner=pega(login,'sessao');
+  assert.ok(owner);
+  assert.equal((await (await vai(owner,'GET','/api/eu')).json()).studio,true);
+  const r=await vai(owner,'GET','/api/studio/resumo');
+  assert.equal(r.status,200); assert.equal(r.headers.get('cache-control'),'no-store');
+  const corpo={tipo:'rag',cenario:'rotina',perfil:'tea'};
+  const tamanho=visto.length;
+  assert.equal((await vai(owner,'POST','/api/studio/experimentos',{...corpo,texto:'não aceito'})).status,422);
+  assert.equal(visto.length,tamanho);
+  studioMal=true;
+  try {assert.equal((await vai(owner,'POST','/api/studio/experimentos',corpo)).status,502);}
+  finally {studioMal=false;}
+  assert.deepEqual(await (await vai(owner,'GET','/api/studio/experimentos')).json(),[]);
+  const criado=await vai(owner,'POST','/api/studio/experimentos',corpo);
+  assert.equal(criado.status,201);const row=await criado.json();
+  assert.equal(row.resultado.motor,'local');assert.equal(row.resultado.checks[0].ok,true);
+  const lista=await (await vai(owner,'GET','/api/studio/experimentos')).json();
+  assert.ok(lista.some(x=>x.id===row.id));
+  const outro=await entrar(99);
+  assert.equal((await vai(outro,'DELETE','/api/studio/experimentos/'+row.id)).status,403);
+  const exportado=await (await vai(owner,'GET','/api/meus-dados')).json();
+  assert.ok(exportado.experimentosStudio.some(x=>x.id===row.id));
+  assert.equal((await vai(owner,'DELETE','/api/studio/experimentos/'+row.id)).status,200);
+  assert.equal((await vai(owner,'DELETE','/api/studio/experimentos/'+row.id)).status,404);
+  for(let i=0;i<51;i++) assert.equal((await vai(owner,'POST','/api/studio/experimentos',corpo)).status,201);
+  const limite=await (await vai(owner,'GET','/api/studio/experimentos')).json();
+  assert.equal(limite.length,50);
+  assert.equal((await q('select count(*)::int n from studio_experimentos'))[0].n,50);
+  const {config}=await import('../src/config.js');
+  config.studioAtivo=false;
+  try {assert.equal((await vai(owner,'GET','/api/studio/resumo')).status,403);}
+  finally {config.studioAtivo=true;}
 });

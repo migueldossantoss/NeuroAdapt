@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { q } from './banco.js';
 import { abrir, fechar, indice } from './cofre.js';
 import { config } from './config.js';
+import { rotasStudio, listarStudio } from './studio.js';
 import { portao } from './capacidade.js';
 import { reservar } from './cotas.js';
 import { adulto, sair, VERSAO_AUTORIZACAO } from './entrada.js';
@@ -67,7 +68,8 @@ const adaptarCom = (esquema, caminho) => async (req, res) => {
   res.json(resultado);
 };
 
-api.get('/eu', (req, res) => res.json({ conta: req.conta && { nome: req.conta.nome, email: req.conta.email, papel: req.conta.papel }, google: config.temGoogle, teste: config.loginTeste, ilustracaoIa: config.nanoBanana }));
+api.get('/eu', (req, res) => res.json({ conta: req.conta && { nome: req.conta.nome, email: req.conta.email, papel: req.conta.papel }, google: config.temGoogle, teste: config.loginTeste, ilustracaoIa: config.nanoBanana, studio: req.studio === true }));
+api.use('/studio', rotasStudio(pedeIa));
 api.post('/sair', async (req, res) => { await sair(req, res); res.json({ ok: true }); });
 api.post('/adaptar', seIa, adaptarCom(Adaptar, '/adaptar'));
 api.post('/historia', seIa, adaptarCom(Historia, '/historia'));
@@ -152,6 +154,6 @@ api.get('/meus-dados', adulto, async (req, res) => {
   const [s] = await q('select cifrado from sinais where conta_id = $1', [c]);
   res.attachment('meus-dados-neuroadapt.json').json({ conta: { nome: req.conta.nome, email: req.conta.email, papel: req.conta.papel },
     perfis: abre('perfil')(await q('select id, cifrado, autorizado_em, criado_em from perfis where conta_id = $1', [c])), historias: abre('historia')(await q('select id, cifrado, criada_em, expira_em from historias where conta_id = $1', [c])),
-    sinais: s ? abrir(s.cifrado, 'sinais:' + c) : {} });
+    sinais: s ? abrir(s.cifrado, 'sinais:' + c) : {}, experimentosStudio: await listarStudio(c) });
 });
 api.delete('/conta', adulto, async (req, res) => { await q('delete from contas where id = $1', [req.conta.id]); await sair(req, res); res.json({ ok: true }); });

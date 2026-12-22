@@ -26,6 +26,8 @@ export const config = {
   concorrenciaIa: inteiro('IA_CONCORRENCIA', 3, 16),
   concorrenciaLocal: inteiro('ADAPTACAO_CONCORRENCIA', 8, 32),
   concorrenciaImagens: inteiro('IMAGENS_CONCORRENCIA', 2, 8),
+  studioAtivo: e.STUDIO_ATIVO === '1',
+  studioSub: (e.STUDIO_GOOGLE_SUB || '').trim(),
   nanoBanana: e.NANO_BANANA_ATIVO === '1' && e.NANO_BANANA_CUSTO_AUTORIZADO === '1',
   metricas: e.METRICAS_LOCAIS === '1',
   iaPorHora: Number(e.LIMITE_IA_CONTA_HORA || 15),
@@ -37,5 +39,6 @@ export const config = {
   migracoes: e.PASTA_BANCO || new URL('../../banco', import.meta.url).pathname,
 };
 if (falta.length) { console.error('Faltam configurações: ' + falta.join(', ')); process.exit(1); }
+config.studioAtivo = config.studioAtivo && Boolean(config.studioSub) && !config.studioSub.startsWith('teste-');
 config.temGoogle = Boolean(config.google.id && config.google.segredo);
 config.https = config.endereco.startsWith('https');

@@ -1,9 +1,10 @@
 import { $, api, ap, aparencia, calar, e, ic } from './base.js';
 import { S, aviso } from './estado.js';
+import { telaStudio } from './studio.js';
 import { telaAdaptar } from './adaptar.js';
 import { desligar, telaAcess, telaAlunos, telaApresentacao, telaConta, telaConversar, telaHistorias, telaLibras, telaQuadro } from './areas.js';
-const AREAS = [['adaptar', 'Adaptar', 'layout-dashboard', telaAdaptar], ['historias', 'Histórias', 'book-heart', telaHistorias, 1], ['alunos', 'Alunos', 'users', telaAlunos, 1], ['conversar', 'Conversar', 'message-square', telaConversar, 1], ['quadro', 'Quadro', 'square-kanban', telaQuadro], ['libras', 'Câmera Libras', 'camera', telaLibras], ['apresentacao', 'Apresentação', 'monitor', telaApresentacao]];
-const vale = () => AREAS.filter(a => !a[4] || S.conta); let area = '', navegacao = 0;
+const AREAS = [['adaptar', 'Adaptar', 'layout-dashboard', telaAdaptar], ['historias', 'Histórias', 'book-heart', telaHistorias, 1], ['alunos', 'Alunos', 'users', telaAlunos, 1], ['conversar', 'Conversar', 'message-square', telaConversar, 1], ['quadro', 'Quadro', 'square-kanban', telaQuadro], ['libras', 'Câmera Libras', 'camera', telaLibras], ['apresentacao', 'Apresentação', 'monitor', telaApresentacao], ['studio','AI Studio','brain-circuit',telaStudio,2]];
+const vale = () => AREAS.filter(a => a[4] === 2 ? S.studio === true : !a[4] || S.conta); let area = '', navegacao = 0;
 try { localStorage.removeItem('neuroadapt_sinais'); } catch {}
 let moduloVisao;
 function carregarVisao() {
@@ -29,5 +30,5 @@ $('areas').onclick = ev => { const b = ev.target.closest('[data-a]'); if (b) ir(
 addEventListener('ir', ev => ir(ev.detail)); addEventListener('hashchange', () => { if (location.hash.slice(1) !== area) ir(location.hash.slice(1)); });
 addEventListener('keydown', ev => { if (area === 'apresentacao' && !/INPUT|TEXTAREA|SELECT/.test(ev.target.tagName) && !ev.target.isContentEditable && !$('janela').classList.contains('show') && !$('cinema').firstChild) { if (ev.key === 'ArrowRight') { ev.preventDefault(); $('prox')?.click(); } if (ev.key === 'ArrowLeft') { ev.preventDefault(); $('ant')?.click(); } } });
 addEventListener('pagehide', () => { calar(); desligar(); });
-try { const eu = await api('GET', '/eu'); S.conta = eu.conta; S.ilustracaoIa = eu.ilustracaoIa === true; if (S.conta) S.alunos = await api('GET', '/perfis'); } catch (x) { aviso(x.message); }
+try { const eu = await api('GET', '/eu'); S.conta = eu.conta; S.studio = eu.studio === true; S.ilustracaoIa = eu.ilustracaoIa === true; if (S.conta) S.alunos = await api('GET', '/perfis'); } catch (x) { aviso(x.message); }
 acoes(); ir(location.hash.slice(1));
