@@ -23,7 +23,7 @@ Abra <http://localhost:10000>.
 
 ## Publicar no Render
 
-[Publicar](https://render.com/deploy?repo=https://github.com/migueldossantoss/NeuroAdapt/tree/fullstack). O `render.yaml` cria o site e o banco. O banco gratuito vence em 30 dias. No Google Cloud, autorize o endereço `https://SEU-ENDERECO.onrender.com/auth/google/callback`.
+[Publicar](https://render.com/deploy?repo=https://github.com/migueldossantoss/NeuroAdapt/tree/fullstack). O `render.yaml` cria o site. Crie antes um PostgreSQL só para o NeuroAdapt, por exemplo no [Neon](https://neon.com), e cole o endereço dele em `DATABASE_URL`. Não use o banco de outro projeto. No Google Cloud, autorize o endereço `https://SEU-ENDERECO.onrender.com/auth/google/callback`.
 
 ## Segurança
 
