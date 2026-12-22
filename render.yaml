@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: neuroadapt
+    runtime: docker
+    plan: free
+    region: virginia
+    branch: render
+    healthCheckPath: /saude
+    envVars:
+      - key: NEUROADAPT_ONLINE
+        value: "1"
+      - key: GROQ_API_KEY
+        sync: false # o Render pede a chave na hora de publicar
+      - key: LIMITE_IA_DIA
+        value: "90"
+      - key: LIMITE_IA_VISITANTE_HORA
+        value: "15"

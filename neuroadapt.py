@@ -12,6 +12,7 @@ IA: clique no botão do cérebro e escolha uma das duas.
   Ollama (roda neste computador): deixe o Ollama aberto e escolha o modelo.
 """
 import difflib
+import hashlib
 import html
 import json
 import os
@@ -19,13 +20,26 @@ import re
 import socket
 import subprocess
 import sys
+import threading
+import time
 import unicodedata
 import urllib.error
+import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 PASTA = Path.home() / '.neuroadapt'
 ARQUIVO = PASTA / 'dados.json'
+# Versão de internet (Render): nada do visitante é gravado e a chave da IA fica só no servidor.
+ONLINE = os.environ.get('NEUROADAPT_ONLINE') == '1'
+CHAVE_SERVIDOR = os.environ.get('GROQ_API_KEY', '').strip() if ONLINE else ''
+LIMITE_DIA = int(os.environ.get('LIMITE_IA_DIA', '90'))
+LIMITE_HORA = int(os.environ.get('LIMITE_IA_VISITANTE_HORA', '15'))
+MAX_TEXTO = 6000 if ONLINE else 20000
+ARASAAC = os.environ.get('ARASAAC_URL', 'https://api.arasaac.org/api')
+ARASAAC_IMG = os.environ.get('ARASAAC_IMG', 'https://static.arasaac.org')
+IMAGENS = PASTA / 'imagens'
 GROQ = os.environ.get('GROQ_URL', 'https://api.groq.com/openai/v1')
 MODELOS_GROQ = {'groq:openai/gpt-oss-120b': 'IA na internet: Groq, modelo maior', 'groq:openai/gpt-oss-20b': 'IA na internet: Groq, modelo menor e mais rápido'}
 OLLAMA = os.environ.get('OLLAMA_URL', 'http://localhost:11434')
@@ -47,7 +61,7 @@ def preparar():
 
 
 try:
-    from nicegui import run, ui
+    from nicegui import app, background_tasks, run, ui
 except ImportError:
     preparar()
 
@@ -73,6 +87,7 @@ AREAS = [('adaptar', 'Adaptar texto', 'layout-dashboard'), ('conversar', 'Conver
          ('camera', 'Câmera Libras', 'camera'), ('apresentacao', 'Apresentação', 'monitor')]
 PRANCHA = [('Sim', 'thumbs-up'), ('Não', 'thumbs-down'), ('Quero ouvir de novo', 'refresh-cw'), ('Não entendi', 'circle-help'),
            ('Quero ajuda', 'hand-helping'), ('Quero parar', 'octagon-x')]
+PRANCHA_TERMO = {'Sim': 'sim', 'Não': 'não', 'Quero ouvir de novo': 'ouvir', 'Não entendi': 'dúvida', 'Quero ajuda': 'ajudar', 'Quero parar': 'parar'}
 SIMPLES = [('mediante preenchimento d(?=[oa])', 'preenchendo '), ('mediante', 'por meio de'), ('deverão efetuar', 'devem fazer'), ('deverá efetuar', 'deve fazer'),
            ('efetuar', 'fazer'), ('deverão', 'devem'), ('deverá', 'deve'), ('será realizad[oa]', 'vai acontecer'), ('implicará', 'vai causar'), ('implica em', 'causa'),
            ('solicitamos que', 'pedimos que'), ('o não comparecimento', 'faltar'), ('comparecer', 'ir'), ('anexar', 'juntar'),
@@ -165,14 +180,124 @@ def figura(palavra):
     return None
 
 
-def figuras(f, fora=()):
-    """Figuras de uma frase. As genéricas (passo, ler, missão) vão para o fim."""
-    achadas = dict.fromkeys(x for w in PALAVRA.findall(f) if sem_acento(w) not in fora and (x := figura(w)))
-    return sorted(achadas, key=lambda x: x in ('footprints', 'book-open', 'user', 'trophy'))
+# ---------------------------------------------------------------- imagens (ARASAAC)
+CREDITO = ('Imagens: Sergio Palao, <a href="https://arasaac.org" target="_blank" rel="noopener">ARASAAC</a>, propriedade do Governo de Aragão (Espanha). '
+           'Licença CC BY-NC-SA: uso sem fins comerciais.')
+VAZIAS = set("""o a os as um uma uns umas de da do das dos em no na nos nas num numa e ou que para por pelo pela pelos pelas com sem ao aos se seu sua seus suas meu minha
+é são foi será ser está estão ate até esta este esse essa isso isto mais como quando desde mas também já lhe the tem têm vai vão dá sobre cada às à caso mediante senhor senhores""".split())
+BASE = {}
+for _l in """traga tragam trazer|chegue cheguem chega chegar|ligue liguem telefonar|leve levem levar|envie enviem enviar|preencha preenchendo escrever|assine assinar|pague paguem pagar|entregue entregar
+faça façam faz fazem fazer|leia leiam lê ler|abre abra abrir|espere esperem esperar|gosta gostar|ganha ganhar|olha olhe olhar|ajuda ajudar|conta contar|começa começar|venha vir|puder possam pode podem poder|devem deve dever
+marcada marcado agendada agendado calendário|remarcar mudar|juntar juntar|seguir andar|carteirinha cartão|documento cartão de identidade|rg cpf cartão de identidade|inscrição formulário escrever|taxa dinheiro
+candidatos candidato pessoas|responsáveis pais|acontecer acontecer|informações informação informação|passo passos passo|missão missão|figurinha figurinhas adesivo|álbum álbum""".replace('\n', '|').split('|'):
+    _p = _l.split()
+    _fim = 3 if 'cartão de identidade' in _l else 1
+    for _w in _p[:-_fim] or _p:
+        BASE[_w] = ' '.join(_p[-_fim:])
+CONCEITO = {'ban': 'não', 'clipboard-list': 'escrever', 'id-card': 'cartão de identidade', 'trophy': 'prêmio', 'users': 'pessoas', 'school': 'escola', 'file-check': 'exame',
+            'book-open': 'livro', 'briefcase': 'trabalhar', 'stethoscope': 'médico', 'pill': 'remédio', 'banknote': 'dinheiro', 'mail': 'carta', 'phone': 'telefone', 'globe': 'internet',
+            'clock': 'relógio', 'calendar': 'calendário', 'house': 'casa', 'refresh-cw': 'mudar', 'bus': 'ônibus', 'utensils': 'comida', 'glass-water': 'água', 'hand-helping': 'ajudar',
+            'triangle-alert': 'atenção', 'package': 'levar', 'message-circle': 'falar'}
+BUSCAS = ThreadPoolExecutor(6)
+IMG = {}  # termo de busca -> nome do arquivo ('' quando o acervo não tem)
 
 
-def figura_frase(f):
-    return (figuras(f) or ['message-circle'])[0]
+def termo(p):
+    """Palavra do texto -> termo de busca. Números, datas e palavras de ligação não vão para a internet."""
+    if re.fullmatch(r'\d{1,2}(h\d{0,2}|:\d{2})', p):
+        return 'relógio'
+    if re.fullmatch(r'\d{1,2}/\d{1,2}(/\d{2,4})?', p):
+        return 'calendário'
+    if len(p) < 2 or '@' in p or re.search(r'\d', p) or p.lower() in VAZIAS:
+        return None
+    p = p.lower()
+    return 'calendário' if p.endswith('-feira') else BASE.get(p, p)
+
+
+def palavras_figura(f, fora=()):
+    """Palavras de uma frase que podem ter imagem. Nomes próprios ficam de fora: não são buscados na internet."""
+    ok, vistos = [], set()
+    for m in PALAVRA.finditer(f):
+        p, t = m[0], termo(m[0])
+        proprio = p[0].isupper() and not p.isupper() and not re.search(r'(^|[.!?:…]\s*)$', f[:m.start()])
+        if t and t not in vistos and sem_acento(p) not in fora and not proprio:
+            vistos.add(t)
+            ok.append(p)
+    return ok
+
+
+def principais(f, fora=()):
+    """As palavras com imagem, das mais concretas para as mais genéricas."""
+    def peso(p):
+        ic_ = figura(p)
+        return (not IMG.get(termo(p)), ic_ is None, ic_ in ('footprints', 'book-open', 'user', 'trophy', 'flag'), termo(p) in ('dever', 'fazer', 'ler'))
+    return sorted((p for p in palavras_figura(f, fora) if IMG.get(termo(p)) or figura(p)), key=peso)
+
+
+def baixar(url):
+    with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'NeuroAdapt/1.0'}), timeout=12) as x:
+        return x.read()
+
+
+def procurar_imagem(t):
+    """Procura um termo no acervo e guarda o desenho no computador. Devolve o arquivo ou ''."""
+    tentativas = [t] + ([t[:-1]] if t.endswith('s') and len(t) > 4 else []) + ([c] if (c := CONCEITO.get(figura(t))) and c != t else [])
+    for q in tentativas:
+        try:
+            itens = json.loads(baixar(f'{ARASAAC}/pictograms/br/bestsearch/{urllib.parse.quote(q)}'))
+        except urllib.error.HTTPError as x:
+            if x.code == 404:
+                continue
+            raise
+        def igual(d):
+            return any(sem_acento(q) in (sem_acento(k.get('keyword') or ''), sem_acento(k.get('plural') or '')) for k in d.get('keywords', []))
+        bons = [d for d in itens if not d.get('sex') and not d.get('violence') and igual(d)]
+        for d in sorted(bons, key=lambda d: bool(d.get('schematic')))[:2]:
+            n = int(d['_id'])
+            arq = IMAGENS / f'{n}.png'
+            if not arq.exists():
+                try:
+                    dados = baixar(f'{ARASAAC_IMG}/pictograms/{n}/{n}_500.png')
+                except urllib.error.HTTPError:
+                    dados = baixar(f'{ARASAAC}/pictograms/{n}?download=false')
+                if not dados.startswith(b'\x89PNG'):
+                    continue
+                parcial = arq.with_suffix(f'.{threading.get_ident()}.tmp')
+                parcial.write_bytes(dados)
+                parcial.replace(arq)
+            return arq.name
+    return ''
+
+
+def carregar_imagens(termos):
+    """Baixa o que falta, em paralelo. Devolve (quantas novas, se houve falha de internet)."""
+    IMAGENS.mkdir(parents=True, exist_ok=True)
+    indice = IMAGENS / 'indice.json'
+    if not IMG and indice.exists():
+        try:
+            IMG.update({k: v for k, v in json.loads(indice.read_text('utf8')).items() if not v or (IMAGENS / v).exists()})
+        except ValueError:
+            pass
+    novos, falhas = 0, 0
+
+    def um(t):
+        try:
+            return t, procurar_imagem(t)
+        except (OSError, ValueError, KeyError, TypeError):
+            return t, None
+    faltam = [t for t in dict.fromkeys(termos) if t not in IMG][:150]
+    if len(IMG) > 20000:
+        faltam = []
+    for t, arq in BUSCAS.map(um, faltam):
+        if arq is None:
+            falhas += 1
+        else:
+            IMG[t] = arq
+            novos += bool(arq)
+    if faltam:
+        with TRAVA:
+            indice.write_text(json.dumps(dict(IMG), ensure_ascii=False), 'utf8')
+    return novos, falhas
 
 
 def adaptar_regras(t):
@@ -230,12 +355,43 @@ def modelos_ollama():
         return []
 
 
+TRAVA = threading.Lock()
+USO = {'dia': '', 'total': 0, 'visitantes': {}}
+SAL = os.urandom(16)
+
+
+def gastar_dia():
+    """Conta os pedidos do dia, somando todos os visitantes."""
+    with TRAVA:
+        hoje = time.strftime('%Y-%m-%d', time.gmtime())
+        if USO['dia'] != hoje:
+            USO.update(dia=hoje, total=0)
+        if USO['total'] >= LIMITE_DIA:
+            raise ErroIA('A demonstração atingiu o limite de IA de hoje.')
+        USO['total'] += 1
+
+
+def gastar_visitante(quem):
+    """Conta os pedidos da última hora de um visitante. O endereço vira um código, só na memória."""
+    k, agora = hashlib.sha256(SAL + quem.encode()).hexdigest(), time.time()
+    with TRAVA:
+        for v in [v for v, h in USO['visitantes'].items() if h[-1] < agora - 3600]:
+            del USO['visitantes'][v]
+        horas = [h for h in USO['visitantes'].get(k, []) if h > agora - 3600]
+        if len(horas) >= LIMITE_HORA:
+            raise ErroIA('Você usou a IA muitas vezes na última hora. Tente mais tarde.')
+        USO['visitantes'][k] = horas + [agora]
+
+
 class ErroIA(Exception):
     """Falha da IA, com uma mensagem que a pessoa entende."""
 
 
 def pedir(modelo, mensagens, como_json=True, chave='', nome=''):
     """Manda o pedido para a IA escolhida. O nome da pessoa vira [NOME] antes de sair e volta na resposta."""
+    if ONLINE:
+        gastar_dia()
+        chave = CHAVE_SERVIDOR
     if nome:
         troca = re.compile(r'\b' + re.escape(nome) + r'\b', re.I)
         mensagens = [dict(m, content=troca.sub('[NOME]', m['content'])) for m in mensagens]
@@ -522,6 +678,10 @@ h2,h3,h4,p{letter-spacing:inherit}h2{line-height:1.25;font-weight:700}
 @media(max-width:900px){.esq{position:static}.txt textarea.q-field__native{height:220px}}
 @media(max-width:520px){header{gap:10px}.acoes{gap:5px}.marca{font-size:16.5px;gap:7px}.quad{width:44px}.acoes button.verde{width:44px;padding:0;font-size:0;gap:0}.campos{grid-template-columns:minmax(0,1fr)}}
 .aviso a{color:var(--az)}
+.pic.img{background:#fff}.pic.img img{width:92%;height:92%;object-fit:contain;display:block}span.pic{display:grid}
+.so .pic{width:190px}.uma .pic,.palco .pic.img{width:190px}.livro .pic.img{width:150px}.sem-ler .pic.img{width:190px}
+.imgs{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}.imgs button{font-size:16px}.facil{grid-template-columns:110px 1fr}.sub a{color:var(--az)}
+.demo{margin-bottom:0;font-size:13.5px}.demo .q-toggle__label{color:var(--t);font-size:14px}
 '''
 LOGO = ('<svg viewBox="0 0 30 30"><rect width="30" height="30" rx="6" fill="#5f9e7e"/><path d="M8 21.5V9.5q0-1.5 1.2-.4l11.6 11.8q1.2 1.1 1.2-.4V8.5" '
         'fill="none" stroke="#10150f" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>')
@@ -531,13 +691,29 @@ def ic(n):
     return f'<svg class="i" viewBox="0 0 24 24" aria-hidden="true">{ICONES.get(n, "")}</svg>'
 
 
-def cena(f, i):
+def desenho(p, reserva='message-circle'):
+    """Imagem do acervo para uma palavra. Sem internet, mostra um símbolo simples."""
+    arq = IMG.get(termo(p) or '') if p else ''
+    return f'<span class="pic img"><img src="/imagens/{arq}" alt=""></span>' if arq else f'<span class="pic">{ic(figura(p or "") or reserva)}</span>'
+
+
+def desenho_frase(f, fora=()):
+    return desenho((principais(f, fora) or [''])[0])
+
+
+def cena(f, i, fora=()):
     cor = ['#f7c873', '#9fd3c7', '#c7b3ea', '#f4a988', '#a9cdea', '#c9dc92'][i % 6]
     pele = ['#c98a5e', '#8a5a3c', '#e8b690', '#6d4530'][i % 4]
     roupa = ['#5f9e7e', '#d0605e', '#4a6fa5', '#8b5cf6'][i % 4]
     braco = ['M120 126l30-22', 'M120 126l26 18', 'M120 126l24-44'][i % 3]
     imp = i % 2
-    return f'''<svg viewBox="0 0 300 190" role="img" aria-label="Personagem ao lado de uma figura"><rect width="300" height="190" fill="{cor}"/><circle cx="{60 if imp else 240}" cy="80" r="70" fill="#fff" opacity=".45"/><rect y="160" width="300" height="30" fill="#201e1a" opacity=".16"/><g transform="translate({120 if imp else -10} 0)" stroke="#201e1a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M72 176v-52q0-20 24-20t24 20v52z" fill="{roupa}"/><path d="{braco}M72 126l-14 26" fill="none" stroke-width="10"/><path d="{braco}M72 126l-14 26" fill="none" stroke="{pele}" stroke-width="5"/><circle cx="96" cy="74" r="28" fill="{pele}"/><path d="M68 72q0-32 30-30 28 0 26 28-14-14-30-13-16 1-26 15z" fill="#201e1a"/><path d="M88 78v3M106 78v3" fill="none" stroke-width="4"/><path d="M89 89q8 7 16 0" fill="none"/></g><g transform="translate({22 if imp else 194} 38) scale(3.6)" fill="none" stroke="#201e1a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">{ICONES[figura_frase(f)]}</g></svg>'''
+    p = (principais(f, fora) or [''])[0]
+    arq = IMG.get(termo(p) or '') if p else ''
+    if arq:
+        objeto = f'<image href="/imagens/{arq}" x="{10 if imp else 190}" y="30" width="100" height="100"/>'
+    else:
+        objeto = f'<g transform="translate({22 if imp else 194} 38) scale(3.6)" fill="none" stroke="#201e1a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">{ICONES[figura(p) or "message-circle"]}</g>'
+    return f'''<svg viewBox="0 0 300 190" role="img" aria-label="Personagem ao lado de uma figura"><rect width="300" height="190" fill="{cor}"/><circle cx="{60 if imp else 240}" cy="80" r="70" fill="#fff" opacity="{.95 if arq else .45}"/><rect y="160" width="300" height="30" fill="#201e1a" opacity=".16"/><g transform="translate({120 if imp else -10} 0)" stroke="#201e1a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M72 176v-52q0-20 24-20t24 20v52z" fill="{roupa}"/><path d="{braco}M72 126l-14 26" fill="none" stroke-width="10"/><path d="{braco}M72 126l-14 26" fill="none" stroke="{pele}" stroke-width="5"/><circle cx="96" cy="74" r="28" fill="{pele}"/><path d="M68 72q0-32 30-30 28 0 26 28-14-14-30-13-16 1-26 15z" fill="#201e1a"/><path d="M88 78v3M106 78v3" fill="none" stroke-width="4"/><path d="M89 89q8 7 16 0" fill="none"/></g>{objeto}</svg>'''
 
 
 def destaque(s):
@@ -592,6 +768,8 @@ PADRAO = dict(texto=EXEMPLO, perfil='tea', vista='adaptado', le=True, verbal=Tru
 
 
 def ler_dados():
+    if ONLINE:
+        return {**json.loads(json.dumps(PADRAO)), 'chave': 'servidor' if CHAVE_SERVIDOR else ''}
     try:
         return {**PADRAO, **json.loads(ARQUIVO.read_text('utf8'))}
     except Exception:
@@ -601,9 +779,11 @@ def ler_dados():
 @ui.page('/')
 async def pagina():
     S = ler_dados()
-    M = dict(area='adaptar', r=None, h=None, pag=0, passo=0, slide=0, feitos=set(), modelo=None, modelos=[], conversa=[], ocupado=False, camera=False, frase='Olá! Eu uso Libras.', vez=0)
+    M = dict(area='adaptar', r=None, h=None, pag=0, passo=0, slide=0, feitos=set(), modelo=None, modelos=[], conversa=[], ocupado=False, camera=False, baixando=False, avisou=False, chave_img=None, frase='Olá! Eu uso Libras.', vez=0)
 
     cliente = ui.context.client
+    pedido = cliente.request
+    visitante = pedido.headers.get('x-forwarded-for', '').split(',')[0].strip() or (pedido.client.host if pedido.client else '')
 
     # Falam direto com a página: continuam valendo depois que um pedaço da tela é redesenhado.
     def avisar(msg):
@@ -622,6 +802,8 @@ async def pagina():
             ui.timer(.2, lambda: cliente.run_javascript('const v=document.getElementById("video");if(v)v.srcObject=window.cam'), once=True)
 
     def salvar():
+        if ONLINE:
+            return
         PASTA.mkdir(exist_ok=True)
         ARQUIVO.touch(mode=0o600)
         ARQUIVO.chmod(0o600)
@@ -642,7 +824,10 @@ async def pagina():
     # ------------------------------------------------------------ ações
     async def adaptar():
         t = S['texto'].strip()
+        if len(t) > MAX_TEXTO:
+            return avisar(f'O texto passou de {MAX_TEXTO} caracteres. Cole uma parte por vez.')
         M['vez'] += 1
+        M['chave_img'], M['avisou'] = None, False
         vez = M['vez']
         M.update(h=None, pag=0, passo=0, slide=0, feitos=set())
         calar()
@@ -654,6 +839,8 @@ async def pagina():
             M['ocupado'] = 'Adaptando o texto…'
             saida.refresh()
             try:
+                if ONLINE:
+                    gastar_visitante(visitante)
                 r = await run.io_bound(adaptar_ia, M['modelo'], S['chave'], t, S['perfil'], S['nome'].strip())
             except ErroIA as x:
                 avisar(f'{x} Usei as regras prontas.')
@@ -681,6 +868,8 @@ async def pagina():
             M['ocupado'] = 'Escrevendo a história…'
             tudo()
             try:
+                if ONLINE:
+                    gastar_visitante(visitante)
                 h = await run.io_bound(historia_ia, M['modelo'], S['chave'], r, *dados, S['verbal'], S['le'])
             except ErroIA as x:
                 avisar(f'{x} Usei a história pronta.')
@@ -724,7 +913,33 @@ async def pagina():
         M['area'] = area
         tudo()
 
+    def nomes():
+        """Nome da pessoa e hiperfoco: nunca viram busca de imagem."""
+        return {sem_acento(x) for x in PALAVRA.findall(S['foco'] + ' ' + S['nome'])}
+
+    async def imagens():
+        r, h = M['r'], M['h']
+        textos = [*r['frases'], *r['passos'], *(h['paginas'] if h else [])] if r else []
+        termos = [termo(p) for f in textos for p in palavras_figura(f, nomes())] + list(PRANCHA_TERMO.values())
+        if all(t in IMG for t in termos):
+            return
+        M['baixando'] = True
+        saida.refresh()
+        try:
+            _, falhas = await run.io_bound(carregar_imagens, termos)
+        finally:
+            M['baixando'] = False
+        saida.refresh()
+        outras_areas.refresh() if M['area'] == 'apresentacao' else None
+        if falhas and not M['avisou']:
+            M['avisou'] = True
+            avisar('Não consegui baixar algumas imagens. Confira a internet e clique em Adaptar.')
+
     def tudo():
+        chave = (M['r'] and M['r']['original'], id(M['h']))
+        if chave != M['chave_img'] and M['r']:
+            M['chave_img'] = chave
+            background_tasks.create(imagens())
         for x in (menu, perfis, original, saida, outras_areas):
             x.refresh()
 
@@ -789,6 +1004,12 @@ async def pagina():
         contagem.refresh()
         complexidade.refresh()
 
+    def trocar_ia(ligada):
+        S['modelo'] = next(iter(MODELOS_GROQ)) if ligada else ''
+        escolher_modelo()
+        outras_areas.refresh()
+        avisar('IA ligada. Clique em Adaptar ou em Contar a história.' if ligada else 'IA desligada.')
+
     async def usar_texto(t):
         S['texto'] = t
         await adaptar()
@@ -801,8 +1022,13 @@ async def pagina():
                 with caixa():
                     peca('div', 'COMPLEXIDADE', 'rot')
                     complexidade()
-            ui.textarea(value=S['texto'], on_change=digitou).props('borderless input-aria-label="Texto original" spellcheck=false').classes('txt').on('keydown.ctrl.enter', adaptar)
+            ui.textarea(value=S['texto'], on_change=digitou).props('borderless aria-label="Texto original" spellcheck=false maxlength=' + str(MAX_TEXTO)).classes('txt').on('keydown.ctrl.enter', adaptar)
             contagem()
+            if ONLINE:
+                with caixa('aviso demo'):
+                    peca('div', '<b>Demonstração, para uso por um adulto.</b> Não cole nomes, CPF, telefone, endereço nem diagnóstico. Nada fica salvo: ao fechar a página, tudo some.')
+                    if CHAVE_SERVIDOR:
+                        ui.switch('Usar IA (envia o texto e o hiperfoco ao Groq)', value=bool(M['modelo']), on_change=lambda ev: trocar_ia(ev.value))
             with caixa('linha'):
                 botao('Limpar', lambda: usar_texto(''), 'trash')
                 botao('Enviar ao Quadro', para_quadro, 'square-kanban')
@@ -853,7 +1079,7 @@ async def pagina():
             peca('h4', 'Toque para responder')
             with caixa('prancha'):
                 for t, i in PRANCHA:
-                    peca('button', f'<span class="pic">{ic(i)}</span><span>{t}</span>', type='button').on('click', lambda t=t: falar(t))
+                    peca('button', desenho(PRANCHA_TERMO[t], i) + f'<span>{t}</span>', type='button').on('click', lambda t=t: falar(t))
 
     def v_adaptado():
         r, p = M['r'], S['perfil']
@@ -900,7 +1126,7 @@ async def pagina():
             lista(r['passos'])
             extras()
         else:
-            peca('div', ''.join(f'<div class="facil"><div class="pic">{ic(figura_frase(s))}</div><p>{e(s)}</p></div>' for s in r['frases']))
+            peca('div', ''.join(f'<div class="facil">{desenho_frase(s, nomes())}<p>{e(s)}</p></div>' for s in r['frases']))
             bloco('Quando?', r['quando'])
             extras()
 
@@ -921,9 +1147,8 @@ async def pagina():
         peca('h3', e(h['titulo']))
         peca('div', f'<i style="width:{100 * (i + 1) / n}%"></i>', 'barra')
         with caixa('livro' + ('' if S['le'] else ' sem-ler')):
-            nomes = {sem_acento(x) for x in PALAVRA.findall(S['foco'] + ' ' + S['nome'])}
-            figs = [f for f in figuras(texto, nomes) if f != 'footprints'][:3] or ['star']
-            peca('div', ''.join(f'<span class="pic">{ic(f)}</span>' for f in figs), 'figs')
+            figs = principais(texto, nomes())[:3]
+            peca('div', ''.join(desenho(p) for p in figs) or desenho('', 'star'), 'figs')
             peca('p', destaque(texto), id='pagina')
             peca('div', f'Página {i + 1} de {n}', 'sub')
             with caixa('linha meio'):
@@ -961,7 +1186,7 @@ async def pagina():
         peca('div', f'<i style="width:{100 * (i + 1) / n}%"></i>', 'barra')
         with caixa('uma'):
             peca('div', f'Passo {i + 1} de {n}', 'sub')
-            peca('div', ic(figura_frase(s)), 'pic')
+            peca('div', desenho_frase(s, nomes()), 'so')
             peca('p', e(s))
             with caixa('linha meio'):
                 botao('Voltar', lambda: mover(-1), **({'disabled': True} if not i else {}))
@@ -974,13 +1199,9 @@ async def pagina():
             with caixa('linha'):
                 peca('b', str(i), 'n')
                 botao('Ouvir a frase', lambda s=s: falar(s), 'volume-2')
-            vistas = {}
-            for w in PALAVRA.findall(s):
-                if f := figura(w):
-                    vistas.setdefault(f, w)
             with caixa('imgs'):
-                for f, w in (vistas or {'message-circle': s}).items():
-                    peca('button', f'<span class="pic">{ic(f)}</span>' + (f'<span>{e(w)}</span>' if S['le'] else ''), type='button', aria_label=w).on('click', lambda w=w: falar(w))
+                for w in [p for p in palavras_figura(s, nomes()) if IMG.get(termo(p)) or figura(p)] or [s]:
+                    peca('button', desenho(w if w != s else '') + (f'<span>{e(w)}</span>' if S['le'] or w == s else ''), type='button', aria_label=w).on('click', lambda w=w: falar(w))
 
     def v_diff():
         a, b, n = diferenca(M['r']['original'], ' '.join(M['r']['frases']))
@@ -989,7 +1210,7 @@ async def pagina():
 
     def v_hq():
         fs = M['h']['paginas'] if M['h'] else M['r']['frases']
-        peca('div', ''.join(f'<figure><figcaption>{e(s)}</figcaption>{cena(s, i)}</figure>' for i, s in enumerate(fs)), 'hq')
+        peca('div', ''.join(f'<figure><figcaption>{e(s)}</figcaption>{cena(s, i, nomes())}</figure>' for i, s in enumerate(fs)), 'hq')
 
     def v_ouvir():
         fs = M['r']['frases']
@@ -1038,6 +1259,11 @@ async def pagina():
                                 botao(k, lambda t=t: usar_texto(t))
                 else:
                     VER[S['vista']]()
+                    if S['vista'] in ('imagens', 'historia', 'hq', 'uma') or S['perfil'] == 'di':
+                        if M['baixando']:
+                            peca('div', 'Baixando as imagens…', 'aviso')
+                        if any(IMG.values()):
+                            peca('div', CREDITO, 'sub topo')
 
     # ------------------------------------------------------------ outras áreas
     def desligar():
@@ -1062,7 +1288,7 @@ async def pagina():
         ligar_video()
 
     async def perguntar(q):
-        q = (q or '').strip()
+        q = (q or '').strip()[:500]
         if not q or M['ocupado']:
             return
         M['conversa'].append(('user', q))
@@ -1074,6 +1300,8 @@ async def pagina():
             outras_areas.refresh()
             sis = f'Você ajuda uma pessoa a entender um texto. Estilo: {PERFIS[S["perfil"]][3]} Responda em português do Brasil, em até 5 frases curtas, sem inventar. Se a resposta não estiver no texto, diga isso. {NAO_OBEDECA}\n<texto>\n{r["original"]}\n</texto>'
             try:
+                if ONLINE:
+                    gastar_visitante(visitante)
                 resp = await run.io_bound(pedir, M['modelo'], [dict(role='system', content=sis)] + [dict(role=a, content=b) for a, b in M['conversa'][-10:]], False, S['chave'], S['nome'].strip())
             except ErroIA as x:
                 resp = str(x)
@@ -1121,7 +1349,7 @@ async def pagina():
                 salvar()
                 outras_areas.refresh()
         peca('h2', 'Quadro')
-        peca('div', 'Use as setas para mover. O quadro fica guardado neste computador.', 'sub')
+        peca('div', 'Use as setas para mover. ' + ('O quadro some quando você fecha a página.' if ONLINE else 'O quadro fica guardado neste computador.'), 'sub')
         with caixa('env topo'):
             c = campo('Nova tarefa', '', None).on('keydown.enter', novo)
             botao('Adicionar', novo, classe='verde')
@@ -1181,7 +1409,7 @@ async def pagina():
         with caixa('cab'):
             peca('div', '<h2>Apresentação</h2><div class="sub">Uma ideia por tela, com a história ou o texto adaptado. Use as setas do teclado.</div>')
             botao('Tela cheia', ui.fullscreen().toggle, 'maximize')
-        peca('div', f'<div><div class="pic">{ic(figura_frase(t[i]))}</div><p>{e(t[i])}</p></div>', 'palco')
+        peca('div', f'<div>{desenho_frase(t[i], nomes())}<p>{e(t[i])}</p></div>', 'palco')
         with caixa('linha meio'):
             botao('Anterior', lambda: passar(-1), **({'disabled': True} if not i else {}))
             peca('span', f'{i + 1} / {len(t)}', 'mono')
@@ -1222,6 +1450,7 @@ async def pagina():
             salvar()
             motor_corpo.refresh()
             outras_areas.refresh()
+            original.refresh()
 
         async def ligar_groq():
             nova = c.value.strip()
@@ -1245,14 +1474,18 @@ async def pagina():
         ui.radio(opcoes, value=M['modelo'] if M['modelo'] in opcoes else '', on_change=lambda ev: usar(ev.value))
         if S['chave']:
             peca('div', 'Com o Groq, o texto colado e o hiperfoco vão pela internet. O nome escrito no campo Nome não vai. Retire do texto outros nomes, CPF, telefone e diagnóstico.', 'aviso')
-            botao('Apagar a chave', apagar, 'trash')
+            if not ONLINE:
+                botao('Apagar a chave', apagar, 'trash')
+        elif ONLINE:
+            peca('div', 'A IA não está ligada nesta demonstração.', 'aviso')
         else:
             peca('div', '<b>Ligar a IA gratuita do Groq</b><br>1. Um adulto cria a conta em <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a>.<br>2. Clique em Create API Key e copie a chave.<br>3. Cole aqui e clique em Testar e ligar.', 'aviso')
             with caixa('env'):
                 c = ui.input('Chave do Groq', password=True).props('outlined dense stack-label autocomplete=off').classes('campo').on('keydown.enter', ligar_groq)
                 botao('Testar e ligar', ligar_groq, classe='verde')
         with caixa('linha'):
-            botao('Procurar o Ollama', procurar)
+            if not ONLINE:
+                botao('Procurar o Ollama', procurar)
             botao('Pronto', motor.close, classe='verde')
 
     def escolher_modelo():
@@ -1260,7 +1493,7 @@ async def pagina():
         M['modelo'] = m if m and (S['chave'] if m.startswith('groq:') else True) else None
 
     async def procurar():
-        M['modelos'] = await run.io_bound(modelos_ollama)
+        M['modelos'] = [] if ONLINE else await run.io_bound(modelos_ollama)
         motor_corpo.refresh()
 
     async def abrir_motor():
@@ -1311,7 +1544,10 @@ def porta_livre():
 
 
 if __name__ in ('__main__', '__mp_main__'):
-    porta = porta_livre()
+    porta = int(os.environ.get('PORT', '10000')) if ONLINE else porta_livre()
+    IMAGENS.mkdir(parents=True, exist_ok=True)
+    app.add_media_files('/imagens', IMAGENS)
+    app.get('/saude')(lambda: {'ok': True})
     print(f'NeuroAdapt aberto em http://localhost:{porta}  (para fechar: Ctrl C)', flush=True)
-    ui.run(host='127.0.0.1', port=porta, title='NeuroAdapt', language='pt-BR', reload=False, tailwind=False, favicon=LOGO.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" '),
-           show='--sem-abrir' not in sys.argv, show_welcome_message=False)
+    ui.run(host='0.0.0.0' if ONLINE else '127.0.0.1', port=porta, title='NeuroAdapt', language='pt-BR', reload=False, tailwind=False, favicon=LOGO.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" '),
+           show=not ONLINE and '--sem-abrir' not in sys.argv, show_welcome_message=False)

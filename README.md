@@ -31,7 +31,20 @@ Sem IA, o programa usa regras prontas. Com IA, as datas, os horários e os valor
 
 - Os dados e a chave ficam em `~/.neuroadapt/dados.json`, fora deste repositório.
 - Com o Groq, o texto colado e o hiperfoco são enviados pela internet. O conteúdo do campo Nome não é.
-- O programa atende uma pessoa por vez, só em `localhost`. Não publique na internet sem separar os dados por usuário.
+- Para buscar as imagens, palavras soltas do texto são enviadas ao ARASAAC. Números, o nome da pessoa e o hiperfoco não são. Os desenhos ficam guardados no computador.
+- No computador, o programa só abre em `localhost`. Para a internet, use o modo online descrito abaixo.
+
+## Publicar no Render
+
+[Publicar no Render](https://render.com/deploy?repo=https://github.com/migueldossantoss/NeuroAdapt/tree/render)
+
+O `render.yaml` cria o serviço com Docker e pede a `GROQ_API_KEY`. Com `NEUROADAPT_ONLINE=1`:
+
+- nada do visitante é gravado: ao fechar a página, tudo some;
+- a chave da IA fica só no servidor, e a IA começa desligada;
+- há limite de uso da IA por dia (`LIMITE_IA_DIA`) e por visitante (`LIMITE_IA_VISITANTE_HORA`).
+
+É uma demonstração. Antes de usar com alunos ou pacientes, avalie a LGPD e os termos dos serviços usados.
 
 ## Limites
 
@@ -47,5 +60,7 @@ python -m unittest discover -s testes
 ```
 
 ## Créditos
+
+Pictogramas: Sergio Palao, [ARASAAC](https://arasaac.org), propriedade do Governo de Aragão (Espanha), licença CC BY-NC-SA. São baixados durante o uso e só podem ser usados sem fins comerciais.
 
 Ícones: [Lucide](https://lucide.dev), com a licença em `docs/LICENCA-ICONES-LUCIDE.txt`.
