@@ -51,3 +51,27 @@ def test_imagens_nao_buscam_numeros_nem_hiperfoco(monkeypatch):
 
 def test_caminho_de_imagem_protegido():
     assert c.get('/imagens/..%2Fmain.py').status_code == 404 and c.get('/imagens/a.png').status_code == 404
+
+
+def test_privacidade_remove_identificadores_e_restringe_imagens(monkeypatch):
+    from privacidade import reduzir_identificadores
+    texto = reduzir_identificadores('Mariana Silva, e-mail teste@exemplo.com, CPF 123.456.789-00. Leve um livro.')
+    assert 'Mariana' not in texto and 'teste@exemplo.com' not in texto and '123.456.789-00' not in texto
+    assert 'livro' in texto
+    buscados = []
+    monkeypatch.setattr(n, 'procurar_imagem', lambda t: buscados.append(t) or '')
+    n.IMG.clear()
+    c.post('/imagens',json={'cenas':[{'texto':'Mariana usa livro e água; francisco leva mochila.'}]})
+    assert 'livro' in buscados and not {'mariana','francisco'} & set(buscados)
+
+
+def test_groq_conversa_reduz_dados_em_texto_e_falas(monkeypatch):
+    pedidos = []
+    def fake(modelo, mensagens, *a, **k):
+        pedidos.extend(mensagens)
+        return 'Resposta fictícia'
+    monkeypatch.setattr(n, 'pedir', fake)
+    r = c.post('/conversar',json={'texto':'Mariana Silva usa livro.','falas':[{'quem':'user','texto':'teste@exemplo.com'}]})
+    assert r.status_code == 200
+    conteudo = str(pedidos)
+    assert 'Mariana' not in conteudo and 'teste@exemplo.com' not in conteudo

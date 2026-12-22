@@ -30,17 +30,19 @@ function perfis() {
 }
 export async function adaptar() {
   if (!S.texto.trim()) return aviso('Cole um texto primeiro.');
+  if (S.ia && !confirm('Confirme que revisou o texto e retirou dados pessoais e sensíveis antes de enviar à Groq.')) return;
   const k = ++vez; calar(); Object.assign(S, { h: null, figs: null, passo: 0, feitos: new Set(), slide: 0 });
   await ocupado($('bAdaptar'), S.ia ? 'A IA está adaptando…' : 'Adaptando…', async () => {
-    const r = await api('POST', '/adaptar', { texto: S.texto, perfil: S.perfil, ia: S.ia }); if (k !== vez) return; S.r = r; direita();
+    const r = await api('POST', '/adaptar', { texto: S.texto, perfil: S.perfil, ia: S.ia, revisaoPrivacidade: S.ia }); if (k !== vez) return; S.r = r; direita();
     api('POST', '/imagens', { cenas: r.frases.map(t => ({ texto: t })), fora: fora() }).then(f => { if (k !== vez) return; S.figs = f.cenas; direita(); if (f.falhou) aviso('Algumas imagens não carregaram. Tente adaptar de novo.'); }).catch(() => {});
   });
 }
 async function contarHistoria(b) {
   const foco = S.foco.trim(); if (!S.texto.trim()) return aviso('Cole um texto primeiro.'); if (!foco) { $('foco')?.focus(); return aviso('Escreva o hiperfoco. Por exemplo: Super Mario.'); }
+  if (S.ia && !confirm('Confirme que o texto e o hiperfoco não contêm dados pessoais ou sensíveis.')) return;
   if (!S.r) await adaptar(); if (!S.r) return; const k = vez; S.vista = 'historia';
   await ocupado(b, S.ia ? 'A IA está escrevendo. Pode levar um minuto…' : 'Montando a história…', async () => {
-    const h = await api('POST', '/historia', { texto: S.texto, foco, personagem: S.personagem, verbal: S.verbal, le: S.le, perfil: S.perfil, ia: S.ia }); if (k !== vez) return;
+    const h = await api('POST', '/historia', { texto: S.texto, foco, personagem: S.personagem, verbal: S.verbal, le: S.le, perfil: S.perfil, ia: S.ia, revisaoPrivacidade: S.ia }); if (k !== vez) return;
     h.cenas = h.paginas.map((narracao, i) => ({ narracao, real: h.real[i], figs: [] })); S.h = h; direita();
     const f = await api('POST', '/imagens', { cenas: h.paginas.map((t, i) => ({ texto: t, escolhidas: h.imagens[i] })), fora: fora() }); if (S.h !== h) return; f.cenas.forEach((c, i) => h.cenas[i].figs = c.principais); direita();
   });

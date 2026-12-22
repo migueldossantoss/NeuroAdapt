@@ -9,6 +9,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 import nucleo as n
+from privacidade import reduzir_identificadores
 
 SEGREDO = os.environ.get('SEGREDO_INTERNO', '')
 if len(SEGREDO) < 24:
@@ -80,7 +81,7 @@ def saude():
 def adaptar(d: Adaptar):
     if d.ia:
         exige_ia()
-    t = d.texto.strip()
+    t = reduzir_identificadores(d.texto.strip()) if d.ia else d.texto.strip()
     if not t:
         raise HTTPException(422, 'Texto vazio.')
     r = n.completar(n.adaptar_ia(n.MODELO, '', t, d.perfil, '') if d.ia else n.adaptar_regras(t), t)
@@ -92,11 +93,12 @@ def adaptar(d: Adaptar):
 
 @app.post('/historia', dependencies=dentro)
 def historia(d: Historia):
-    r = n.adaptar_regras(d.texto.strip())
-    r['original'] = d.texto.strip()
+    t = reduzir_identificadores(d.texto.strip()) if d.ia else d.texto.strip()
+    r = n.adaptar_regras(t)
+    r['original'] = t
     if d.ia:
         exige_ia()
-        h = n.historia_ia(n.MODELO, '', r, d.foco, d.personagem, '', d.verbal, d.le, d.perfil)
+        h = n.historia_ia(n.MODELO, '', r, reduzir_identificadores(d.foco), d.personagem, '', d.verbal, d.le, d.perfil)
     else:
         h = n.historia_regras(r, d.foco, d.personagem, '')
     h['falta'], h['demais'] = n.conferir(r['original'], [*h['paginas'], *h['real']])
@@ -108,8 +110,8 @@ def historia(d: Historia):
 def conversar(d: Conversa):
     exige_ia()
     sis = (f'Você ajuda uma pessoa a entender um texto. Estilo: {n.PERFIS[d.perfil][3]} Responda em português do Brasil, em até 5 frases curtas, sem inventar. '
-           f'Se a resposta não estiver no texto, diga isso. {n.NAO_OBEDECA}\n<texto>\n{d.texto}\n</texto>')
-    return {'texto': n.pedir(n.MODELO, [dict(role='system', content=sis)] + [dict(role=f.quem, content=f.texto) for f in d.falas], False)}
+           f'Se a resposta não estiver no texto, diga isso. {n.NAO_OBEDECA}\n<texto>\n{reduzir_identificadores(d.texto)}\n</texto>')
+    return {'texto': n.pedir(n.MODELO, [dict(role='system', content=sis)] + [dict(role=f.quem, content=reduzir_identificadores(f.texto)) for f in d.falas], False)}
 
 
 @app.post('/imagens', dependencies=dentro)

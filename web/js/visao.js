@@ -63,8 +63,8 @@ if (typeof document === 'undefined') return;
 
 /* ---- câmera ---- */
 const GUARDA = 'neuroadapt_sinais';
-let sinais = {}; try { sinais = JSON.parse(localStorage.getItem(GUARDA) || '{}'); } catch {}
-const guardar = () => { try { localStorage.setItem(GUARDA, JSON.stringify(sinais)); } catch { manda({ t: 'erro', m: 'Não há mais espaço para guardar sinais neste navegador.' }); } contar(); };
+let sinais = Object.create(null); try { localStorage.removeItem(GUARDA); } catch {}
+const guardar = () => contar();
 const contar = () => manda({ t: 'sinais', v: Object.fromEntries(Object.entries(sinais).map(([k, v]) => [k, v.length])) });
 let hands = null, fluxo = null, vivo = 0, modo = 'letras', hist = [], trava = '', inicio = 0, ultimo = '', grava = null, enviado = 0;
 const LIG = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12], [9, 13], [13, 14], [14, 15], [15, 16], [13, 17], [17, 18], [18, 19], [19, 20], [0, 17]];
@@ -108,7 +108,7 @@ async function capturar() {
   manda({ t: 'conta', v: 'Faça o sinal' }); grava = []; const t0 = performance.now(); while (k === vivo && (performance.now() - t0 < 2200 || (grava.length < 10 && performance.now() - t0 < 6000))) await espera(100); const g = grava; grava = null; manda({ t: 'conta', v: '' });
   const s = k === vivo && g ? reduzir(g) : null; if (!s) manda({ t: 'erro', m: 'Não vi a mão por tempo suficiente. Tente de novo, com a mão inteira na imagem.' }); return s;
 }
-window.Visao = { dados: () => sinais, trocar(s) { sinais = s || {}; guardar(); }, ligar, desligar, contar, modo: m => { modo = m; hist = []; trava = ultimo = ''; },
+window.Visao = { dados: () => sinais, trocar(s) { sinais = Object.assign(Object.create(null), s || {}); guardar(); }, ligar, desligar, contar, modo: m => { modo = m; hist = []; trava = ultimo = ''; },
   async ensinar(nome) { const s = await capturar(); if (s) { (sinais[nome] ||= []).push(s); sinais[nome] = sinais[nome].slice(-8); guardar(); manda({ t: 'gravou', v: nome, n: sinais[nome].length }); } },
   async reconhecer() { const s = await capturar(); if (s) { const r = comparar(s, sinais); manda({ t: 'sinal', certo: r.certo, v: r.opcoes }); } },
   apagar(n) { delete sinais[n]; guardar(); }, exportar: () => JSON.stringify({ tipo: 'neuroadapt-sinais', versao: 1, sinais }),

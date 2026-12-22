@@ -2,11 +2,13 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { parseCookie, stringifySetCookie } from 'cookie';
 import { Router } from 'express';
-import { q } from './banco.js';
+import { q, pool } from './banco.js';
+import { chavesGoogle, validarToken } from './oidc.js';
 import { abrir, fechar, indice, resumo, sorteio } from './cofre.js';
 import { config } from './config.js';
 
 const DURA = 12 * 3600, pre = config.https ? '__Host-' : '', SESSAO = pre + 'sessao', IDA = pre + 'ida';
+export const VERSAO_AUTORIZACAO = '2026-12-22';
 const PAPEIS = ['responsavel', 'apoio'];
 const por = (res, nome, valor, maxAge) => res.append('Set-Cookie', stringifySetCookie({ name: nome, value: valor, httpOnly: true, secure: config.https, sameSite: 'lax', path: '/', maxAge }));
 const ler = (req, nome) => parseCookie(req.headers.cookie || '')[nome] || '';
@@ -16,7 +18,7 @@ export async function quem(req, _res, next) {
   req.conta = null;
   const s = ler(req, SESSAO);
   if (s) {
-    const [c] = await q('select c.id, c.papel, c.cifrado from sessoes s join contas c on c.id = s.conta_id where s.hash = $1 and s.expira_em > now()', [resumo(s)]);
+    const [c] = await q('select c.id, c.papel, c.cifrado from sessoes s join contas c on c.id = s.conta_id where s.hash = $1 and s.expira_em > now() and c.adulto_versao = $2', [resumo(s), VERSAO_AUTORIZACAO]);
     if (c) req.conta = { id: c.id, papel: c.papel, ...abrir(c.cifrado, 'conta:' + c.id) };
   }
   next();
@@ -26,10 +28,15 @@ export const adulto = (req, res, next) => req.conta ? next() : res.status(401).j
 async function entrarNaConta(res, { sub, nome, email, papel }) {
   const g = indice('google', sub);
   // O id é criado antes para a cifra ficar presa à conta certa.
-  const [{ id }] = await q("insert into contas (google_hash, papel, cifrado, adulto_em) values ($1, $2, ''::bytea, now()) on conflict (google_hash) do update set papel = excluded.papel, ultimo_acesso = now() returning id", [g, papel]);
-  await q('update contas set cifrado = $2 where id = $1', [id, fechar({ nome: String(nome || '').slice(0, 60), email: String(email || '').slice(0, 200) }, 'conta:' + id)]);
+  const c = await pool.connect();
   const s = sorteio(32);
-  await q("insert into sessoes (hash, conta_id, expira_em) values ($1, $2, now() + $3 * interval '1 second')", [resumo(s), id, DURA]);
+  try {
+    await c.query('begin');
+    const {rows:[{id}]} = await c.query("insert into contas (google_hash, papel, cifrado, adulto_em, adulto_versao) values ($1,$2,''::bytea,now(),$3) on conflict (google_hash) do update set papel=excluded.papel, adulto_em=now(), adulto_versao=excluded.adulto_versao, ultimo_acesso=now() returning id", [g,papel,VERSAO_AUTORIZACAO]);
+    await c.query('update contas set cifrado=$2 where id=$1',[id,fechar({nome:String(nome||'').slice(0,60),email:String(email||'').slice(0,200)},'conta:'+id)]);
+    await c.query("insert into sessoes (hash,conta_id,expira_em) values ($1,$2,now()+$3*interval '1 second')",[resumo(s),id,DURA]);
+    await c.query('commit');
+  } catch (x) { await c.query('rollback'); throw x; } finally { c.release(); }
   por(res, SESSAO, s, DURA);
 }
 
@@ -46,7 +53,7 @@ const pedido = req => PAPEIS.includes(req.query.papel) ? req.query.papel : null;
 entrada.get('/google', (req, res) => {
   const papel = pedido(req);
   if (!papel) return volta(res, 'papel');
-  if (req.query.adulto !== '1') return volta(res, 'idade');
+  if (req.query.adulto !== '1' || req.query.versao !== VERSAO_AUTORIZACAO) return volta(res, 'idade');
   if (!config.temGoogle) return volta(res, 'sem-google');
   const estado = sorteio(24), nonce = sorteio(24), ver = sorteio(48);
   por(res, IDA, fechar({ estado, nonce, ver, papel, ate: Date.now() + 600_000 }, 'ida').toString('base64url'), 600);
@@ -61,13 +68,13 @@ entrada.get('/google/callback', async (req, res) => {
   if (p.ate < Date.now() || !igual(p.estado, req.query.state || '')) return volta(res, 'expirou');
   if (typeof req.query.code !== 'string') return volta(res, 'cancelado');
   try {
-    const r = await fetch(config.google.token, { method: 'POST', signal: AbortSignal.timeout(15_000), body: new URLSearchParams({
+    const r = await fetch(config.google.token, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15_000), body: new URLSearchParams({
       code: req.query.code, client_id: config.google.id, client_secret: config.google.segredo, redirect_uri: config.endereco + '/auth/google/callback', grant_type: 'authorization_code', code_verifier: p.ver }) });
-    // O id_token vem direto do Google por HTTPS; conferimos emissor, destino, validade, nonce e e-mail verificado.
-    const d = JSON.parse(Buffer.from((await r.json()).id_token.split('.')[1], 'base64url').toString('utf8'));
-    if (!r.ok || !['https://accounts.google.com', 'accounts.google.com'].includes(d.iss) || d.aud !== config.google.id || d.exp * 1000 < Date.now() || !igual(d.nonce, p.nonce) || d.email_verified !== true || !d.sub) throw new Error('identidade recusada');
+    if (!r.ok) throw Error('token recusado');
+    const { id_token } = await r.json();
+    const d = validarToken(id_token, await chavesGoogle(config.googleJwks), config.google.id, p.nonce);
     await entrarNaConta(res, { sub: d.sub, nome: d.given_name || d.name, email: d.email, papel: p.papel });
-  } catch (x) { console.error('login:', x.message); return volta(res, 'google'); }
+  } catch (x) { console.error('login: identidade recusada'); return volta(res, 'google'); }
   res.redirect(303, '/app');
 });
 

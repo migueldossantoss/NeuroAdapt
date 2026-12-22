@@ -14,11 +14,15 @@ export const config = {
   endereco: (e.ENDERECO || e.RENDER_EXTERNAL_URL || `http://localhost:${e.PORT || 10000}`).replace(/\/$/, ''),
   google: {
     id: (e.GOOGLE_CLIENT_ID || '').trim(), segredo: (e.GOOGLE_CLIENT_SECRET || '').trim(),
-    entrar: e.GOOGLE_AUTH_URL || 'https://accounts.google.com/o/oauth2/v2/auth', token: e.GOOGLE_TOKEN_URL || 'https://oauth2.googleapis.com/token',
+    entrar: (!producao && e.GOOGLE_AUTH_URL) || 'https://accounts.google.com/o/oauth2/v2/auth', token: (!producao && e.GOOGLE_TOKEN_URL) || 'https://oauth2.googleapis.com/token',
   },
   // Entrada sem Google, só para desenvolvimento. Nunca liga em produção.
   loginTeste: !producao && e.LOGIN_TESTE === '1',
   iaPorHora: Number(e.LIMITE_IA_CONTA_HORA || 15),
+  iaPorDia: Number(e.LIMITE_IA_DIA || 90),
+  chaveDadosVersao: e.CHAVE_DADOS_VERSAO || '1',
+  chavesDados: e.CHAVES_DADOS_JSON || '{}',
+  googleJwks: !producao && e.GOOGLE_JWKS_URL ? e.GOOGLE_JWKS_URL : 'https://www.googleapis.com/oauth2/v3/certs',
   web: e.PASTA_WEB || new URL('../../web/dist', import.meta.url).pathname,
   migracoes: e.PASTA_BANCO || new URL('../../banco', import.meta.url).pathname,
 };

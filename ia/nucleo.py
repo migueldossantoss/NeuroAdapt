@@ -145,6 +145,9 @@ CONCEITO = {'ban': 'não', 'clipboard-list': 'escrever', 'id-card': 'cartão de 
             'book-open': 'livro', 'briefcase': 'trabalhar', 'stethoscope': 'médico', 'pill': 'remédio', 'banknote': 'dinheiro', 'mail': 'carta', 'phone': 'telefone', 'globe': 'internet',
             'clock': 'relógio', 'calendar': 'calendário', 'house': 'casa', 'refresh-cw': 'mudar', 'bus': 'ônibus', 'utensils': 'comida', 'glass-water': 'água', 'hand-helping': 'ajudar',
             'triangle-alert': 'atenção', 'package': 'levar', 'message-circle': 'falar'}
+# Nunca enviar palavras arbitrárias do usuário ao acervo.
+TERMOS_PUBLICOS = frozenset(BASE.values()) | frozenset(CONCEITO.values()) | frozenset(
+    'mochila livro relógio calendário casa escola água sol lua chuva chuva nuvem árvore gato cachorro bola trem flor barco ônibus comida médico documento lápis cadeira mesa porta janela caderno'.split())
 BUSCAS = ThreadPoolExecutor(6)
 IMG = {}  # termo de busca -> nome do arquivo ('' quando o acervo não tem)
 
@@ -158,7 +161,8 @@ def termo(p):
     if len(p) < 2 or '@' in p or re.search(r'\d', p) or p.lower() in VAZIAS:
         return None
     p = p.lower()
-    return 'calendário' if p.endswith('-feira') else BASE.get(p, p)
+    t = 'calendário' if p.endswith('-feira') else BASE.get(p, p)
+    return t if t in TERMOS_PUBLICOS else None
 
 
 def palavras_figura(f, fora=()):
@@ -232,7 +236,7 @@ def carregar_imagens(termos):
             return t, procurar_imagem(t)
         except (OSError, ValueError, KeyError, TypeError):
             return t, None
-    faltam = [t for t in dict.fromkeys(termos) if t not in IMG][:150]
+    faltam = [t for t in dict.fromkeys(termos) if t in TERMOS_PUBLICOS and t not in IMG][:150]
     if len(IMG) > 20000:
         faltam = []
     for t, arq in BUSCAS.map(um, faltam):

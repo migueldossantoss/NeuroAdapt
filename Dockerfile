@@ -18,7 +18,7 @@ COPY --from=web /usr/local/bin/node /usr/local/bin/node
 WORKDIR /app
 COPY ia/requirements.txt ia/requirements.txt
 RUN pip install --no-cache-dir -r ia/requirements.txt && useradd --create-home app
-COPY ia/main.py ia/nucleo.py ia/
+COPY ia/main.py ia/nucleo.py ia/privacidade.py ia/
 COPY banco/ banco/
 COPY servidor/package.json servidor/iniciar.js servidor/
 COPY servidor/src/ servidor/src/

@@ -26,5 +26,6 @@ export async function migrar() {
 export async function limpar() {
   await q('delete from historias where expira_em < now()');
   await q('delete from sessoes where expira_em < now()');
+  await q('delete from cotas where expira_em < now()');
   await q("delete from contas where ultimo_acesso < now() - interval '1 year'");
 }

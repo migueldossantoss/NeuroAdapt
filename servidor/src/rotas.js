@@ -5,23 +5,34 @@ import { z } from 'zod';
 import { q } from './banco.js';
 import { abrir, fechar, indice } from './cofre.js';
 import { config } from './config.js';
-import { adulto, sair } from './entrada.js';
+import { reservar } from './cotas.js';
+import { adulto, sair, VERSAO_AUTORIZACAO } from './entrada.js';
 
 export const api = Router();
 const limite = (min, max, erro, chave) => rateLimit({ windowMs: min * 60_000, limit: max, standardHeaders: 'draft-8', legacyHeaders: false, message: { erro }, keyGenerator: chave || (r => ipKeyGenerator(r.ip)) });
 // Uma escola inteira pode sair pelo mesmo endereço, por isso os limites por IP são folgados.
 api.use(limite(1, 600, 'Muitos pedidos ao mesmo tempo. Espere um minuto.'));
-const usoIa = limite(60, config.iaPorHora, 'Você usou a IA muitas vezes na última hora. Tente mais tarde.', r => 'c:' + r.conta.id);
-const tentaCodigo = limite(10, 80, 'Muitas tentativas de código. Espere alguns minutos.');
+const usoIa = async (req,res,next) => {
+  // História pode chamar o provedor duas vezes; reserva conservadora.
+  const custo = req.path === '/historia' ? 2 : 1;
+  if (!await reservar('ia-conta', req.conta.id, 3600, config.iaPorHora, custo) ||
+      !await reservar('ia-dia', 'global', 86400, config.iaPorDia, custo))
+    return res.status(429).json({erro:'Limite de IA atingido. Tente mais tarde.'});
+  next();
+};
+const tentaCodigo = async (req,res,next) => {
+  if (!await reservar('codigo',ipKeyGenerator(req.ip),600,80) || !await reservar('codigo-global','global',600,1000)) return res.status(429).json({erro:'Muitas tentativas de código.'});
+  next();
+};
 
 const PERFIL = z.enum(['tea', 'tdah', 'dislexia', 'libras', 'visual', 'di']);
 const texto = z.string().trim().min(1, 'Cole um texto.').max(6000, 'O texto passou de 6000 caracteres. Cole uma parte por vez.');
 const foco = z.string().trim().min(1, 'Escreva o hiperfoco.').max(80);
-const Adaptar = z.object({ texto, perfil: PERFIL.default('tea'), ia: z.boolean().default(false) });
+const Adaptar = z.object({ texto, perfil: PERFIL.default('tea'), ia: z.boolean().default(false), revisaoPrivacidade: z.boolean().default(false) });
 const Historia = Adaptar.extend({ foco, personagem: z.boolean().default(true), verbal: z.boolean().default(true), le: z.boolean().default(false) });
-const Conversa = z.object({ texto, perfil: PERFIL.default('tea'), falas: z.array(z.object({ quem: z.enum(['user', 'assistant']), texto: z.string().max(2000) })).min(1).max(12) });
+const Conversa = z.object({ revisaoPrivacidade: z.literal(true), texto, perfil: PERFIL.default('tea'), falas: z.array(z.object({ quem: z.enum(['user', 'assistant']), texto: z.string().max(2000) })).min(1).max(12) });
 const Imagens = z.object({ cenas: z.array(z.object({ texto: z.string().max(2000), escolhidas: z.array(z.string().max(60)).max(4).default([]) })).max(80), fora: z.array(z.string().max(80)).max(4).default([]) });
-const PerfilAluno = z.object({ apelido: z.string().trim().min(1, 'Escreva um apelido.').max(40), foco: z.string().trim().max(80).default(''), personagem: z.boolean().default(true), verbal: z.boolean().default(true), le: z.boolean().default(true), perfil: PERFIL, autorizado: z.literal(true, { error: 'Confirme a autorização do responsável legal.' }) });
+const PerfilAluno = z.object({ apelido: z.string().trim().min(1, 'Escreva um apelido.').max(40), foco: z.string().trim().max(80).default(''), personagem: z.boolean().default(true), verbal: z.boolean().default(true), le: z.boolean().default(true), perfil: PERFIL, autorizado: z.literal(true, { error: 'Confirme a autorização do responsável legal.' }), autorizacaoVersao: z.literal(VERSAO_AUTORIZACAO) });
 const figura = z.object({ palavra: z.string().max(60), img: z.string().regex(/^\d{1,9}\.png$/).nullable(), icone: z.string().regex(/^[a-z0-9-]{1,40}$/) });
 const Guardada = z.object({ titulo: z.string().trim().min(1).max(160), ideia: z.string().max(400).default(''), dias: z.union([z.literal(1), z.literal(7), z.literal(30)]).default(7), revisada: z.literal(true, { error: 'Leia a história e confirme a revisão antes de criar o código.' }),
   cenas: z.array(z.object({ narracao: z.string().trim().min(1).max(600), real: z.string().max(600).default(''), figs: z.array(figura).max(3).default([]) })).min(1).max(40) });
@@ -43,7 +54,7 @@ async function pedeIa(caminho, corpo) {
   return j;
 }
 // A IA generativa só atende adultos com conta, e com limite por hora.
-const seIa = (req, res, next) => req.body?.ia === true ? adulto(req, res, () => usoIa(req, res, next)) : next();
+const seIa = (req, res, next) => req.body?.ia === true ? adulto(req, res, () => req.body.revisaoPrivacidade === true ? usoIa(req, res, next) : res.status(422).json({ erro: 'Confirme a revisão de privacidade.' })) : next();
 
 api.get('/eu', (req, res) => res.json({ conta: req.conta && { nome: req.conta.nome, email: req.conta.email, papel: req.conta.papel }, google: config.temGoogle, teste: config.loginTeste }));
 api.post('/sair', async (req, res) => { await sair(req, res); res.json({ ok: true }); });
@@ -74,8 +85,9 @@ api.get('/historias', adulto, async (req, res) => {
   res.json(l.map(h => { const d = abrir(h.cifrado, 'historia:' + h.id); return { id: h.id, codigo: d.codigo, titulo: d.titulo, cenas: d.cenas.length, expira: h.expira_em }; }));
 });
 api.delete('/historias/:id', adulto, async (req, res) => { const l = await q('delete from historias where id = $1 and conta_id = $2 returning id', [id(req), req.conta.id]); res.status(l.length ? 200 : 404).json(l.length ? { ok: true } : { erro: 'Não encontrado.' }); });
-api.get('/codigo/:codigo', tentaCodigo, async (req, res) => {
-  const [h] = await q('select id, cifrado from historias where codigo_hash = $1 and expira_em > now()', [indice('codigo', arruma(req.params.codigo))]);
+api.post('/codigo', tentaCodigo, async (req, res) => {
+  const { codigo } = valida(z.object({ codigo: z.string().min(1).max(60) }), req.body);
+  const [h] = await q('select id, cifrado from historias where codigo_hash = $1 and expira_em > now()', [indice('codigo', arruma(codigo))]);
   if (!h) return res.status(404).json({ erro: 'Não achei esse código. Confira com o professor.' });
   const { codigo: _, ...d } = abrir(h.cifrado, 'historia:' + h.id); res.json(d);
 });
@@ -86,15 +98,15 @@ api.get('/perfis', adulto, async (req, res) => {
   res.json(l.map(p => ({ id: p.id, autorizado_em: p.autorizado_em, ...abrir(p.cifrado, 'perfil:' + p.id) })));
 });
 api.post('/perfis', adulto, async (req, res) => {
-  const { autorizado: _, ...d } = valida(PerfilAluno, req.body), uid = randomUUID();
+  const { autorizado: _, autorizacaoVersao: versao, ...d } = valida(PerfilAluno, req.body), uid = randomUUID();
   const [{ n }] = await q('select count(*)::int n from perfis where conta_id = $1', [req.conta.id]);
   if (n >= 60) return res.status(409).json({ erro: 'São no máximo 60 perfis por conta.' });
-  await q('insert into perfis (id, conta_id, cifrado, autorizado_em) values ($1, $2, $3, now())', [uid, req.conta.id, fechar(d, 'perfil:' + uid)]);
+  await q('insert into perfis (id, conta_id, cifrado, autorizado_em, autorizacao_versao) values ($1, $2, $3, now(), $4)', [uid, req.conta.id, fechar(d, 'perfil:' + uid), versao]);
   res.status(201).json({ id: uid, ...d });
 });
 api.put('/perfis/:id', adulto, async (req, res) => {
-  const uid = id(req), { autorizado: _, ...d } = valida(PerfilAluno, req.body);
-  const l = await q('update perfis set cifrado = $3 where id = $1 and conta_id = $2 returning id', [uid, req.conta.id, fechar(d, 'perfil:' + uid)]);
+  const uid = id(req), { autorizado: _, autorizacaoVersao: versao, ...d } = valida(PerfilAluno, req.body);
+  const l = await q('update perfis set cifrado = $3, autorizado_em = now(), autorizacao_versao = $4 where id = $1 and conta_id = $2 returning id', [uid, req.conta.id, fechar(d, 'perfil:' + uid), versao]);
   res.status(l.length ? 200 : 404).json(l.length ? { id: uid, ...d } : { erro: 'Não encontrado.' });
 });
 api.delete('/perfis/:id', adulto, async (req, res) => { const l = await q('delete from perfis where id = $1 and conta_id = $2 returning id', [id(req), req.conta.id]); res.status(l.length ? 200 : 404).json(l.length ? { ok: true } : { erro: 'Não encontrado.' }); });
@@ -113,6 +125,6 @@ api.get('/meus-dados', adulto, async (req, res) => {
   const [s] = await q('select cifrado from sinais where conta_id = $1', [c]);
   res.attachment('meus-dados-neuroadapt.json').json({ conta: { nome: req.conta.nome, email: req.conta.email, papel: req.conta.papel },
     perfis: abre('perfil')(await q('select id, cifrado, autorizado_em, criado_em from perfis where conta_id = $1', [c])), historias: abre('historia')(await q('select id, cifrado, criada_em, expira_em from historias where conta_id = $1', [c])),
-    sinais: s ? Object.keys(abrir(s.cifrado, 'sinais:' + c)) : [] });
+    sinais: s ? abrir(s.cifrado, 'sinais:' + c) : {} });
 });
 api.delete('/conta', adulto, async (req, res) => { await q('delete from contas where id = $1', [req.conta.id]); await sair(req, res); res.json({ ok: true }); });

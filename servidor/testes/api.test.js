@@ -1,21 +1,28 @@
 // Precisa de um PostgreSQL vazio em TEST_DATABASE_URL.
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { createServer } from 'node:http';
 import { after, before, test } from 'node:test';
 
+const db = new URL(process.env.TEST_DATABASE_URL || 'postgresql://invalid.invalid/db');
+if (!['localhost','127.0.0.1','[::1]'].includes(db.hostname)) throw Error('testes exigem banco local descartável');
+const {privateKey,publicKey}=generateKeyPairSync('rsa',{modulusLength:2048});
+const jwk={...publicKey.export({format:'jwk'}),kid:'teste',alg:'RS256',use:'sig'};
 const P = 18080, U = `http://localhost:${P}`, seg = 'segredo-interno-de-teste-1234567890';
 const g = { q: {}, mau: '' };
 const ouvir = (porta, f) => new Promise(r => { const s = createServer(async (a, b) => { let c = ''; for await (const x of a) c += x; f(a, b, c); }).listen(porta, '127.0.0.1', () => r(s)); });
 const google = await ouvir(18081, (a, b, c) => {
+  if(a.url === '/jwks') return b.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({keys:[jwk]}));
   const f = new URLSearchParams(c), ok = f.get('client_secret') === 'seg' && createHash('sha256').update(f.get('code_verifier')).digest('base64url') === g.q.code_challenge;
-  const d = { iss: 'https://accounts.google.com', aud: g.mau === 'aud' ? 'outro' : 'cid', exp: Date.now() / 1e3 + 600, nonce: g.mau === 'nonce' ? 'x' : g.q.nonce, email: 'ana@gmail.com', email_verified: g.mau !== 'email', sub: '77', given_name: 'Ana' };
-  b.writeHead(ok ? 200 : 400).end(JSON.stringify({ id_token: `a.${Buffer.from(JSON.stringify(d)).toString('base64url')}.c` }));
+  const d = { iss: 'https://accounts.google.com', aud: g.mau === 'aud' ? 'outro' : 'cid', exp: Date.now() / 1e3 + 600, iat: Date.now()/1e3, nonce: g.mau === 'nonce' ? 'x' : g.q.nonce, email: 'ana@gmail.com', email_verified: g.mau !== 'email', sub: '77', given_name: 'Ana' };
+  const parte = Buffer.from(JSON.stringify({alg:'RS256',kid:'teste'})).toString('base64url')+'.'+Buffer.from(JSON.stringify(d)).toString('base64url');
+  const assinatura = g.mau === 'assinatura' ? 'AA' : sign('RSA-SHA256',Buffer.from(parte),privateKey).toString('base64url');
+  b.writeHead(ok ? 200 : 400).end(JSON.stringify({ id_token: parte+'.'+assinatura }));
 });
 const visto = [];
 const falsaIa = await ouvir(18082, (a, b, c) => { visto.push([a.url, a.headers['x-segredo'], c]); b.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ok: 1 })); });
 Object.assign(process.env, { PORT: String(P), DATABASE_URL: process.env.TEST_DATABASE_URL, CHAVE_DADOS: 'chave-de-teste-com-mais-de-32-caracteres!!', SEGREDO_INTERNO: seg, IA_URL: 'http://127.0.0.1:18082', LOGIN_TESTE: '1', LIMITE_IA_CONTA_HORA: '3',
-  GOOGLE_CLIENT_ID: 'cid', GOOGLE_CLIENT_SECRET: 'seg', GOOGLE_AUTH_URL: 'http://localhost:18081/a', GOOGLE_TOKEN_URL: 'http://localhost:18081/t' });
+  GOOGLE_CLIENT_ID: 'cid', GOOGLE_CLIENT_SECRET: 'seg', GOOGLE_AUTH_URL: 'http://localhost:18081/a', GOOGLE_TOKEN_URL: 'http://localhost:18081/t', GOOGLE_JWKS_URL: 'http://localhost:18081/jwks' });
 const { app } = await import('../src/app.js'), { limpar, migrar, pool, q } = await import('../src/banco.js');
 let s;
 before(async () => { await q('drop schema public cascade; create schema public'); await migrar(); await migrar(); s = app.listen(P); });
@@ -24,7 +31,7 @@ after(() => { s.close(); s.closeAllConnections(); google.close(); falsaIa.close(
 const pega = (r, nome) => r.headers.getSetCookie().find(c => c.startsWith(nome + '='))?.split(';')[0];
 const vai = (c, m, u, b, h = {}) => fetch(U + u, { method: m, redirect: 'manual', headers: { ...(c && { Cookie: c }), ...(m !== 'GET' && { 'X-NeuroAdapt': '1', 'Content-Type': 'application/json' }), ...h }, body: b && JSON.stringify(b) });
 const entrar = async n => pega(await vai('', 'GET', `/auth/teste?papel=apoio&adulto=1&n=${n}`), 'sessao');
-const perfil = { apelido: 'Estrela', foco: 'Super Mario', perfil: 'tea', verbal: false, le: false, autorizado: true };
+const perfil = { apelido: 'Estrela', foco: 'Super Mario', perfil: 'tea', verbal: false, le: false, autorizado: true, autorizacaoVersao: '2026-12-22' };
 const historia = { titulo: 'Mario vai ao médico', revisada: true, dias: 7, cenas: [{ narracao: 'Mario arruma a mochila.', real: 'Leve o documento.', figs: [{ palavra: 'mochila', img: '123.png', icone: 'package' }] }] };
 
 test('aluno usa sem conta, mas não usa a IA nem áreas de adulto', async () => {
@@ -40,11 +47,11 @@ test('pedido de outro site é recusado', async () => {
   assert.equal((await vai(c, 'GET', '/api/perfis')).status, 200);
 });
 test('login com o Google e tentativas falsas', async () => {
-  const tenta = async (mau, estado) => { g.mau = mau; const i = await vai('', 'GET', '/auth/google?papel=responsavel&adulto=1'); g.q = Object.fromEntries(new URL(i.headers.get('location')).searchParams); return vai(pega(i, 'ida'), 'GET', `/auth/google/callback?code=c&state=${estado || g.q.state}`); };
+  const tenta = async (mau, estado) => { g.mau = mau; const i = await vai('', 'GET', '/auth/google?papel=responsavel&adulto=1&versao=2026-12-22'); g.q = Object.fromEntries(new URL(i.headers.get('location')).searchParams); return vai(pega(i, 'ida'), 'GET', `/auth/google/callback?code=c&state=${estado || g.q.state}`); };
   const r = await tenta(''); assert.equal(r.headers.get('location'), '/app');
   assert.match(r.headers.getSetCookie().find(c => c.startsWith('sessao=')), /HttpOnly.*SameSite=Lax/i);
   assert.equal((await (await vai(pega(r, 'sessao'), 'GET', '/api/eu')).json()).conta.email, 'ana@gmail.com');
-  for (const m of ['aud', 'nonce', 'email']) assert.equal((await tenta(m)).headers.get('location'), '/?aviso=google', m);
+  for (const m of ['aud', 'nonce', 'email', 'assinatura']) assert.equal((await tenta(m)).headers.get('location'), '/?aviso=google', m);
   assert.equal((await tenta('', 'outro')).headers.get('location'), '/?aviso=expirou');
   assert.equal((await vai('', 'GET', '/auth/google?papel=apoio')).headers.get('location'), '/?aviso=idade');
 });
@@ -70,11 +77,11 @@ test('história com código: revisão, abertura sem conta, prazo e dono', async 
   assert.equal((await vai(a, 'POST', '/api/historias', { ...historia, revisada: false })).status, 422);
   assert.equal((await vai(a, 'POST', '/api/historias', { ...historia, cenas: [{ narracao: 'x', figs: [{ palavra: 'x', img: '../../a.png', icone: 'x' }] }] })).status, 422);
   const h = await (await vai(a, 'POST', '/api/historias', historia)).json(); assert.match(h.codigo, /^[A-Z]+-[A-Z]+-\d{4}$/);
-  const v = await vai('', 'GET', '/api/codigo/' + h.codigo.toLowerCase().replaceAll('-', ' ')); assert.equal(v.status, 200);
+  const v = await vai('', 'POST', '/api/codigo', {codigo:h.codigo.toLowerCase().replaceAll('-', ' ')}); assert.equal(v.status, 200);
   const j = await v.json(); assert.equal(j.cenas[0].real, 'Leve o documento.'); assert.ok(!JSON.stringify(j).match(/exemplo|Teste|conta/));
   assert.equal((await vai(b, 'DELETE', '/api/historias/' + h.id)).status, 404);
   await q("update historias set expira_em = now() - interval '1 minute' where id = $1", [h.id]);
-  assert.equal((await vai('', 'GET', '/api/codigo/' + h.codigo)).status, 404);
+  assert.equal((await vai('', 'POST', '/api/codigo', {codigo:h.codigo})).status, 404);
   await limpar(); assert.equal((await q('select 1 from historias where id = $1', [h.id])).length, 0);
 });
 test('sinais: guarda pontos e recusa outros formatos', async () => {
@@ -85,7 +92,7 @@ test('sinais: guarda pontos e recusa outros formatos', async () => {
 });
 test('limite de IA por conta', async () => {
   const c = await entrar(9), r = [];
-  for (let i = 0; i < 4; i++) r.push((await vai(c, 'POST', '/api/adaptar', { texto: 'Oi.', ia: true })).status);
+  for (let i = 0; i < 4; i++) r.push((await vai(c, 'POST', '/api/adaptar', { texto: 'Oi.', ia: true, revisaoPrivacidade: true })).status);
   assert.deepEqual(r, [200, 200, 200, 429]);
 });
 test('exportar e apagar a conta leva tudo', async () => {
@@ -99,4 +106,17 @@ test('cabeçalhos de segurança e erros sem detalhes internos', async () => {
   const r = await vai('', 'GET', '/saude'); assert.match(r.headers.get('content-security-policy'), /default-src 'none'/); assert.equal(r.headers.get('x-powered-by'), null);
   const e = await fetch(U + '/api/adaptar', { method: 'POST', headers: { 'X-NeuroAdapt': '1', 'Content-Type': 'application/json' }, body: '{ruim' }); assert.equal(e.status, 400); assert.deepEqual(await e.json(), { erro: 'Pedido inválido.' });
   assert.equal((await vai('', 'GET', '/imagens/..%2f..%2fetc')).status, 404);
+});
+
+test('privacidade: revisão obrigatória e código fora da URL', async () => {
+  const c = await entrar(2);
+  assert.equal((await vai(c,'POST','/api/adaptar',{texto:'Texto fictício',ia:true})).status,422);
+  assert.equal((await vai('', 'GET','/api/codigo/AZUL-GATO-0000')).status,404);
+  assert.equal((await vai(c,'POST','/api/perfis',{...perfil,autorizacaoVersao:'antiga'})).status,422);
+});
+test('cotas persistentes e concorrentes', async () => {
+  const {reservar}=await import('../src/cotas.js');
+  const r=await Promise.all(Array.from({length:8},()=>reservar('test','ficticio',600,3)));
+  assert.equal(r.filter(Boolean).length,3);
+  assert.equal(await reservar('test','ficticio',600,3),false);
 });
