@@ -58,3 +58,14 @@ A suíte de integração apaga o esquema public; nunca executar contra produçã
 - Verificar câmera real, mobile, renderização, tempos de carregamento e permissão em navegador. Aqui houve build e testes VM, não teste de dispositivo.
 - Ensaiar carga sustentada com várias contas fictícias e Python real sem Groq em homologação, comparar p95 das respostas bem-sucedidas, taxa de rejeição e memória. Não aprovar aumento de limites sem dados e autorização. Para um eventual piloto escolar espaçar requisições, medir em degraus e registrar critérios de sucesso e orçamento antes de escalar.
 - Medir cold start real do Render somente em etapa futura autorizada. Não há prova de economia de CPU/RAM em produção, nem alteração de plano ou logging remoto.
+
+### Compatibilidade Neon (hotfix F7)
+
+O formato `sslmode=require&channel_binding=require` é aceito com TLS e
+validação de certificados obrigatórios. O driver pg 8.23.1 prioriza
+SCRAM-SHA-256-PLUS; o cliente especializado recusa MD5, senha em texto
+e SCRAM sem vínculo quando a URL exige o vínculo. O hook do pool
+só admite conexão após validação da assinatura final SCRAM-PLUS.
+Parâmetros desconhecidos, duplicados e modos TLS inseguros continuam
+recusados. O contrato do driver deve ser testado a cada atualização.
+Falhas de inicialização registram código e categoria, sem URL ou stack.
