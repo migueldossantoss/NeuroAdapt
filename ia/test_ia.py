@@ -1,7 +1,9 @@
 import os
+import tempfile
 
 os.environ.setdefault('SEGREDO_INTERNO', 'segredo-de-teste-com-tamanho-bom')
 os.environ['GROQ_API_KEY'] = 'teste'
+os.environ['PASTA_IMAGENS'] = tempfile.mkdtemp()
 from fastapi.testclient import TestClient  # noqa: E402
 
 import main  # noqa: E402
