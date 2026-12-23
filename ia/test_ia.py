@@ -1,5 +1,6 @@
 import os
 import tempfile
+import pytest
 
 os.environ.setdefault('SEGREDO_INTERNO', 'segredo-de-teste-com-tamanho-bom')
 os.environ['GROQ_API_KEY'] = 'teste'
@@ -10,6 +11,12 @@ import main  # noqa: E402
 import nucleo as n  # noqa: E402
 
 c = TestClient(main.app, headers={'X-Segredo': os.environ['SEGREDO_INTERNO']})
+@pytest.fixture(autouse=True)
+def chave_ficticia(monkeypatch):
+    # Independente da ordem de coleta; nenhuma credencial real.
+    monkeypatch.setattr(n, 'CHAVE_GROQ', 'teste')
+
+
 CONSULTA = 'Sua consulta foi agendada para 20 de janeiro de 2027, às 9h30. Chegue 15 minutos antes. Traga seu documento.'
 
 

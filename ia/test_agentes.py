@@ -1,9 +1,13 @@
 """Testes do fluxo multiagente sem rede nem credenciais."""
 import unittest
 from unittest.mock import patch
-import agentes
-import nucleo as n
-import studio
+# Importação somente após a coleta, para não antecipar a inicialização
+# da configuração fictícia dos testes de API.
+def setUpModule():
+    global agentes, n, studio
+    import agentes
+    import nucleo as n
+    import studio
 
 
 class MultiAgentes(unittest.TestCase):
