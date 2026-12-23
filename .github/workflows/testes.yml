@@ -44,5 +44,9 @@ jobs:
       - name: Chromium local no runner (sem APIs externas)
         run: |
           pip install playwright==1.62.0
-          python -m playwright install --only-shell --with-deps chromium
+          if command -v google-chrome >/dev/null; then
+            export CHROMIUM_EXECUTABLE="$(command -v google-chrome)"
+          else
+            python -m playwright install --only-shell --with-deps chromium
+          fi
           python testes/v8_browser.py

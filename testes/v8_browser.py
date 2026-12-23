@@ -72,7 +72,7 @@ def run():
                 page.locator("#xreset").click()
                 page.locator("#janela .btn-close").click()
                 page.locator("#janela.show").wait_for(state="hidden")
-                page.locator("[data-destino=adaptar]").click()
+                page.locator(".v8-hero [data-destino=adaptar]").click()
                 page.locator("#texto").fill("Primeiro texto fictício.")
                 nav("conversar")
                 page.locator("#msg").fill("Primeira pergunta")
