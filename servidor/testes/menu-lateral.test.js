@@ -16,7 +16,7 @@ async function iniciar(conta, studio) {
   const ctx={$,
     S:{perfil:'tea'},PERFIS:{tea:[],tdah:[],dislexia:[],libras:[],visual:[],di:[]},ap:{tema:'dark'},e:s=>String(s).replace(/</g,'&lt;'),ic:()=>'',api:async(_m,p)=>p==='/eu'?{conta,studio}:[],
     aviso:msg=>assert.fail(msg),aparencia(){},calar(){},desligar(){},localStorage:{removeItem(){}},
-    perfis(){chamados.push('perfis')},selecionarPerfil(k){chamados.push('perfil:'+k)},telaDashboard(){chamados.push('inicio')},telaAdaptar(){chamados.push('adaptar')},telaHistorias(){chamados.push('historias')},telaAlunos(){},telaConversar(){},telaQuadro(){chamados.push('quadro')},telaLibras(){},telaApresentacao(){},telaStudio(){},telaAcess(){chamados.push('acessibilidade')},telaConta(){chamados.push('conta')},
+    perfis(){chamados.push('perfis')},selecionarPerfil(k){chamados.push('perfil:'+k)},telaAprendizagem(){},telaDashboard(){chamados.push('inicio')},telaAdaptar(){chamados.push('adaptar')},telaHistorias(){chamados.push('historias')},telaAlunos(){},telaConversar(){},telaQuadro(){chamados.push('quadro')},telaLibras(){},telaApresentacao(){},telaStudio(){},telaAcess(){chamados.push('acessibilidade')},telaConta(){chamados.push('conta')},
     document:{querySelector:()=>({})},location:{hash:''},history:{replaceState(_s,_t,h){ctx.location.hash=h}},addEventListener(){},requestAnimationFrame:fn=>fn(),
     bootstrap:{Offcanvas:{getInstance:()=>({hide(){chamados.push('fechar');aberto=false;emitir('hidden.bs.offcanvas')}})}}
   };

@@ -29,7 +29,7 @@ const tentaCodigo = async (req,res,next) => {
 const PERFIL = z.enum(['tea', 'tdah', 'dislexia', 'libras', 'visual', 'di']);
 const texto = z.string().trim().min(1, 'Cole um texto.').max(6000, 'O texto passou de 6000 caracteres. Cole uma parte por vez.');
 const foco = z.string().trim().min(1, 'Escreva o hiperfoco.').max(80);
-const Adaptar = z.object({ texto, perfil: PERFIL.default('tea'), ia: z.boolean().default(false), revisaoPrivacidade: z.boolean().default(false) });
+const Adaptar = z.object({ apoio: z.enum(['adaptado','uma','ouvir']).optional(), texto, perfil: PERFIL.default('tea'), ia: z.boolean().default(false), revisaoPrivacidade: z.boolean().default(false) });
 const Historia = Adaptar.extend({ foco, personagem: z.boolean().default(true), verbal: z.boolean().default(true), le: z.boolean().default(false) });
 const Conversa = z.object({ revisaoPrivacidade: z.literal(true), texto, perfil: PERFIL.default('tea'), falas: z.array(z.object({ quem: z.enum(['user', 'assistant']), texto: z.string().max(2000) })).min(1).max(12) });
 const Imagens = z.object({ cenas: z.array(z.object({ texto: z.string().max(2000), escolhidas: z.array(z.string().max(60)).max(4).default([]) })).max(80), fora: z.array(z.string().max(80)).max(4).default([]) });

@@ -1,4 +1,5 @@
 import { $, fontesRag, api, anunciar, lembrarFoco, calar, cinema, CREDITO, e, falaDaCena, falar, forte, ic, pic, real } from './base.js';
+import { aprendizado, FORMATOS } from './aprendizagem.js';
 import { aviso, fecharJanela, janela, MODELOS, ocupado, PERFIS, S } from './estado.js';
 const VISTAS = [['adaptado', 'Adaptado', 'sparkle'], ['historia', 'Contar uma história', 'book-heart'], ['uma', 'Uma coisa por vez', 'check'], ['imagens', 'Só imagens', 'image'], ['diff', 'Diff Visual', 'code-xml'], ['hq', 'Quadrinhos', 'message-square'], ['ouvir', 'Ouvir e ler', 'volume-2']];
 const PRANCHA = [['Sim', 'thumbs-up'], ['Não', 'thumbs-down'], ['Quero ouvir de novo', 'refresh-cw'], ['Não entendi', 'circle-help'], ['Quero ajuda', 'hand-helping'], ['Quero parar', 'octagon-x']];
@@ -10,7 +11,7 @@ let vez = 0;
 export function telaAdaptar(t) {
   t.innerHTML = `<div class="row g-3"><section class="col-lg-5"><div class="painel"><div class="tw:flex tw:justify-between tw:gap-3"><div><h1 class="tw:text-xl! tw:mb-1">Texto original</h1><p class="suave tw:text-sm tw:mb-0">Cole um edital, aviso, matéria da escola ou comunicado.</p></div><div class="tw:text-right tw:flex-none"><div class="suave tw:text-xs">Complexidade estimada</div><div class="mono tw:text-2xl tw:font-bold" id="comp">–</div></div></div>
   <textarea class="form-control tw:my-4" id="texto" aria-label="Texto original" maxlength="6000" spellcheck="false"></textarea><div class="suave mono tw:text-sm" id="conta"></div>
-  ${S.conta ? `<div class="form-check form-switch tw:my-3 tw:flex tw:gap-3"><input class="form-check-input" type="checkbox" role="switch" id="ia" ${S.ia ? 'checked' : ''}><label class="form-check-label" for="ia">Usar IA generativa <span class="suave d-block tw:text-sm">O texto e o hiperfoco vão para o Groq. Não cole nomes, CPF, telefone nem diagnóstico.</span></label></div>` : ''}
+  ${S.conta ? `<div class="form-check form-switch tw:my-3 tw:flex tw:gap-3"><input class="form-check-input" type="checkbox" role="switch" id="ia" ${S.ia ? 'checked' : ''}><label class="form-check-label" for="ia">Usar IA generativa <span class="suave d-block tw:text-sm">O texto, o hiperfoco e a preferência de formato, se escolhida, vão para o Groq. Não cole nomes, CPF, telefone nem diagnóstico.</span></label></div>` : ''}
   <div class="tw:flex tw:flex-wrap tw:gap-2 tw:mt-3"><button class="btn btn-verde" id="bAdaptar">${ic('wand-sparkles')}Adaptar</button><button class="btn btn-linha" id="bQuadro">${ic('square-kanban')}Enviar ao Quadro</button><button class="btn btn-linha" id="bLimpar">${ic('trash')}Limpar</button></div>
   <div class="tw:flex tw:flex-wrap tw:gap-2 tw:mt-4 tw:items-center"><span class="suave tw:text-sm">Exemplos:</span>${Object.keys(MODELOS).map(k => `<button class="btn btn-sm btn-linha" data-modelo="${k}">${k}</button>`).join('')}</div></div></section>
   <section class="col-lg-7"><div class="painel" id="dir"></div></section></div>`;
@@ -30,15 +31,17 @@ export function perfis() {
 }
 export function selecionarPerfil(k) {
   if (!Object.hasOwn(PERFIS,k) || S.perfil === k) return;
-  S.perfil = k; S.vista = S.le ? 'adaptado' : 'historia';
+  aprendizado.apagar(); vez++; S.perfil = k; S.vista = S.le ? 'adaptado' : 'historia';
   perfis(); S.ia && S.r ? adaptar() : direita();
 }
 export async function adaptar() {
   if (!S.texto.trim()) return aviso('Cole um texto primeiro.');
-  if (S.ia && !confirm('Confirme que revisou o texto e retirou dados pessoais e sensíveis antes de enviar à Groq.')) return;
+  if (S.ia && !confirm('Confirme que revisou o texto e retirou dados pessoais e sensíveis antes de enviar à Groq. A preferência de formato, se escolhida, também será enviada.')) return;
+  const ticket=aprendizado.ticket();
+  const preferencia = !S.aluno && S.le ? aprendizado.resumo().preferencia : '';
   const k = ++vez; calar(); Object.assign(S, { h: null, figs: null, passo: 0, feitos: new Set(), slide: 0 });
   await ocupado($('bAdaptar'), S.ia ? 'A IA está adaptando…' : 'Adaptando…', async () => {
-    const r = await api('POST', '/adaptar', { texto: S.texto, perfil: S.perfil, ia: S.ia, revisaoPrivacidade: S.ia }); if (k !== vez) return; S.r = r; direita(); anunciar('Adaptação concluída. Confira o texto adaptado.'); if (r.fallback) aviso('IA indisponível. A adaptação foi feita por regras locais.');
+    const r = await api('POST', '/adaptar', { texto: S.texto, perfil: S.perfil, ia: S.ia, revisaoPrivacidade: S.ia, ...(S.ia && preferencia ? {apoio:preferencia} : {}) }); if (k !== vez) return; S.r = r; if(!S.aluno && aprendizado.nova(ticket)){if(preferencia && aprendizado.resumo().preferencia===preferencia && S.le)S.vista=preferencia;} direita(); anunciar('Adaptação concluída. Confira o texto adaptado.'); if (r.fallback) aviso('IA indisponível. A adaptação foi feita por regras locais.');
     api('POST', '/imagens', { cenas: r.frases.map(t => ({ texto: t })), fora: fora() }).then(f => { if (k !== vez) return; S.figs = f.cenas; direita(); if (f.falhou) aviso('Algumas imagens não carregaram. Tente adaptar de novo.'); }).catch(() => {});
   });
 }
@@ -83,18 +86,22 @@ const VER = {
   ouvir: () => `<div class="tw:flex tw:flex-wrap tw:gap-2 tw:mb-3"><button class="btn btn-verde" data-tudo=".9">${ic('play')}Ouvir tudo</button><button class="btn btn-linha" data-tudo=".65">Devagar</button><button class="btn btn-linha" data-tudo="1.25">Rápido</button><button class="btn btn-linha" data-parar>Parar</button></div><div class="passos">${S.r.frases.map((s, i) => `<button id="f${i}" data-linha="${i}"><span>${e(s)}</span></button>`).join('')}</div>` };
 export function direita() {
   const d = $('dir'); if (!d) return; const r = S.r, restaurar = lembrarFoco(d); $('comp').textContent = r ? Math.max(0, 100 - r.g0) : '–';
+  const feedback=r && !S.aluno && S.le && aprendizado.resumo().ativo && aprendizado.resumo().ciclos>0 && Object.hasOwn(FORMATOS,S.vista);
+  const voto=feedback?aprendizado.atual(S.vista):undefined;
   d.innerHTML = `<div class="tw:flex tw:justify-between tw:gap-3 tw:items-start"><div><h2 class="tw:text-xl! tw:mb-1">Texto adaptado <span class="badge rounded-pill" style="background:${PERFIS[S.perfil][2]};color:#10150f">${PERFIS[S.perfil][0]}</span></h2><p class="suave tw:text-sm tw:mb-0">${r ? `Gulpease <b class="mono">${r.g0}</b> → <b class="mono">${r.g1}</b> · ${r.totalMarcadores === 0 ? 'sem datas/números detectados' : `datas/números detectados presentes <b class="mono">${r.preservado}%</b>`} · ${e(r.motor)}${r.fallback ? ' (IA indisponível)' : ''}` : PERFIS[S.perfil][3]}</p>${r ? '<p class="suave tw:text-xs tw:mb-0">Indicadores aproximados; confira o sentido e as informações no original.</p>' : ''}</div>${r ? `<button class="btn btn-linha" data-copiar aria-label="Copiar texto">${ic('copy')}</button>` : ''}</div>
   <div class="bloco tw:mt-3 tw:mb-3"><div class="tw:flex tw:flex-wrap tw:gap-2">${seg('verbal', [['1', 'Verbal'], ['0', 'Não verbal']])}${seg('le', [['1', 'Sabe ler'], ['0', 'Não sabe ler']])}${S.alunos.length ? `<select class="form-select tw:w-auto!" id="aluno" aria-label="Perfil do aluno"><option value="">Escolher um aluno</option>${S.alunos.map(a => `<option value="${a.id}" ${a.id === S.aluno ? 'selected' : ''}>${e(a.apelido)}</option>`).join('')}</select>` : ''}</div>
   <form class="row g-2 tw:mt-2 align-items-end" id="fHist"><div class="col-sm-5"><label class="form-label tw:mb-1 tw:text-sm" for="foco">${S.conta ? 'Hiperfoco' : 'Do que você gosta'}</label><input class="form-control" id="foco" maxlength="80" placeholder="Super Mario" autocomplete="off"></div><div class="col-sm-3"><label class="form-label tw:mb-1 tw:text-sm" for="tipo">Tipo</label><select class="form-select" id="tipo"><option value="1">Personagem</option><option value="0" ${S.personagem ? '' : 'selected'}>Assunto</option></select></div><div class="col-sm-4"><button class="btn btn-verde w-100" id="bHist">${ic('book-heart')}Contar a história</button></div></form></div>
   <div class="pilulas tw:mb-4" role="group" aria-label="Formas de ver">${VISTAS.map(([k, n, i]) => `<button data-v="${k}" aria-pressed="${k === S.vista}">${ic(i)}${n}</button>`).join('')}</div>
-  <div class="saida" id="saida">${r ? VER[S.vista]() : '<div class="tw:text-center tw:py-12 suave"><p>Cole um texto ou escolha um exemplo.</p></div>'}</div>`;
+  <div class="saida" id="saida">${r ? VER[S.vista]() : '<div class="tw:text-center tw:py-12 suave"><p>Cole um texto ou escolha um exemplo.</p></div>'}</div>
+  ${feedback?`<section class="bloco tw:mt-3"><h3>Este formato ajudou?</h3><div class="tw:flex tw:flex-wrap tw:gap-2"><button type="button" class="btn btn-linha" data-feedback="sim" aria-pressed="${voto===true}">Ajudou</button><button type="button" class="btn btn-linha" data-feedback="nao" aria-pressed="${voto===false}">Preciso de outro formato</button></div><p class="suave">Seu feedback fica nesta aba.</p></section>`:''}`;
   $('foco').value = S.foco; restaurar('[data-v][aria-pressed=true]'); $('foco').oninput = ev => S.foco = ev.target.value; $('tipo').onchange = ev => S.personagem = ev.target.value === '1'; $('fHist').onsubmit = ev => { ev.preventDefault(); contarHistoria($('bHist')); };
-  if ($('aluno')) $('aluno').onchange = ev => { const a = S.alunos.find(x => x.id === ev.target.value); S.aluno = a?.id || ''; if (a) { Object.assign(S, { foco: a.foco, personagem: a.personagem, verbal: a.verbal, le: a.le, perfil: a.perfil, vista: a.le ? 'adaptado' : 'historia', h: null }); perfis(); } direita(); };
+  if ($('aluno')) $('aluno').onchange = ev => { aprendizado.apagar(); vez++; const a = S.alunos.find(x => x.id === ev.target.value); S.aluno = a?.id || ''; if (a) { Object.assign(S, { foco: a.foco, personagem: a.personagem, verbal: a.verbal, le: a.le, perfil: a.perfil, vista: a.le ? 'adaptado' : 'historia', h: null }); perfis(); } direita(); };
   d.onclick = clique;
 }
 function clique(ev) {
   const b = ev.target.closest('button'); if (!b) return; const d = b.dataset;
-  if (d.v) { calar(); S.vista = d.v; direita(); $('dir').querySelector(`[data-v=${d.v}]`).focus(); }
+  if(d.feedback && S.r && !S.aluno && S.le){if(aprendizado.avaliar(S.vista,d.feedback==='sim')){direita();$('dir').querySelector(`[data-feedback="${d.feedback}"]`)?.focus();anunciar('Feedback registrado nesta sessão.');}}
+  else if (d.v) { calar(); S.vista = d.v; direita(); $('dir').querySelector(`[data-v=${d.v}]`).focus(); }
   else if (d.verbal) { S.verbal = d.verbal === '1'; direita(); } else if (d.le) { S.le = d.le === '1'; S.vista = S.le ? 'adaptado' : 'historia'; direita(); }
   else if (d.diz) falar(d.diz); else if (d.feito) { S.feitos.has(+d.feito) ? S.feitos.delete(+d.feito) : S.feitos.add(+d.feito); direita(); $('saida').querySelector(`[data-feito="${d.feito}"]`).focus(); }
   else if (d.passo) { calar(); if (d.passo > 0 && S.passo === S.r.passos.length - 1) { aviso('Você terminou todos os passos.'); S.passo = 0; } else S.passo += +d.passo; direita(); anunciar('Passo ' + (S.passo+1) + ' de ' + S.r.passos.length); }
