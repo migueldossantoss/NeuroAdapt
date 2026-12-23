@@ -68,7 +68,7 @@ const adaptarCom = (esquema, caminho) => async (req, res) => {
   res.json(resultado);
 };
 
-api.get('/eu', (req, res) => res.json({ conta: req.conta && { nome: req.conta.nome, email: req.conta.email, papel: req.conta.papel }, google: config.temGoogle, teste: config.loginTeste, ilustracaoIa: config.nanoBanana, studio: req.studio === true }));
+api.get('/eu', (req, res) => res.json({ conta: req.conta && { nome: req.conta.nome, email: req.conta.email, papel: req.conta.papel, foto: req.conta.foto || null }, google: config.temGoogle, teste: config.loginTeste, ilustracaoIa: config.nanoBanana, studio: req.studio === true }));
 api.use('/studio', rotasStudio(pedeIa));
 api.post('/sair', async (req, res) => { await sair(req, res); res.json({ ok: true }); });
 api.post('/adaptar', seIa, adaptarCom(Adaptar, '/adaptar'));
@@ -152,7 +152,7 @@ api.put('/sinais', adulto, async (req, res) => {
 api.get('/meus-dados', adulto, async (req, res) => {
   const c = req.conta.id, abre = tipo => l => l.map(x => ({ ...x, cifrado: undefined, ...abrir(x.cifrado, `${tipo}:${x.id}`) }));
   const [s] = await q('select cifrado from sinais where conta_id = $1', [c]);
-  res.attachment('meus-dados-neuroadapt.json').json({ conta: { nome: req.conta.nome, email: req.conta.email, papel: req.conta.papel },
+  res.attachment('meus-dados-neuroadapt.json').json({ conta: { nome: req.conta.nome, email: req.conta.email, papel: req.conta.papel, foto: req.conta.foto || null },
     perfis: abre('perfil')(await q('select id, cifrado, autorizado_em, criado_em from perfis where conta_id = $1', [c])), historias: abre('historia')(await q('select id, cifrado, criada_em, expira_em from historias where conta_id = $1', [c])),
     sinais: s ? abrir(s.cifrado, 'sinais:' + c) : {}, experimentosStudio: await listarStudio(c) });
 });

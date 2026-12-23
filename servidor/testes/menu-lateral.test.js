@@ -8,8 +8,8 @@ const src = web('js/app.js').replace(/^import .+;$/gm, '');
 async function iniciar(conta, studio) {
   const eventos=new Map(), elementos=new Map(), chamados=[];
   let aberto=false;
-  for (const id of ['menu','abrirMenu','areas','perfis','acoes','aTema','aAc','aConta','tela','janela','cinema']) {
-    elementos.set(id,{innerHTML:'',classList:{contains:k=>id==='menu'&&k==='show'&&aberto},focus(){chamados.push('foco:'+id)},setAttribute(k,v){this[k]=v},addEventListener(k,fn,op){const l=eventos.get(k)||[];l.push({fn,once:op?.once});eventos.set(k,l)}});
+  for (const id of ['menu','abrirMenu','areas','perfis','acoes','contaMenu','aTema','aAc','aConta','tela','janela','cinema']) {
+    elementos.set(id,{innerHTML:'',querySelector:()=>null,classList:{contains:k=>id==='menu'&&k==='show'&&aberto},focus(){chamados.push('foco:'+id)},setAttribute(k,v){this[k]=v},addEventListener(k,fn,op){const l=eventos.get(k)||[];l.push({fn,once:op?.once});eventos.set(k,l)}});
   }
   const emitir=k=>{const listeners=eventos.get(k)||[];eventos.set(k,listeners.filter(x=>!x.once));listeners.forEach(x=>x.fn())};
   const $=id=>elementos.get(id);
@@ -37,11 +37,11 @@ test('aluno anônimo vê somente áreas públicas, adulto vê áreas privadas e 
   assert.match(aluno.$('areas').innerHTML,/data-a="adaptar"[^>]*aria-current="page"/);
   assert.match(aluno.$('areas').innerHTML,/data-a="quadro"/);
   assert.doesNotMatch(aluno.$('areas').innerHTML,/data-a="(?:historias|alunos|conversar|studio)"/);
-  assert.match(aluno.$('acoes').innerHTML,/Entrar/);
+  assert.match(aluno.$('contaMenu').innerHTML,/Entrar/);
   const adulto=await iniciar({nome:'Pessoa fictícia'},false);
   for (const area of ['historias','alunos','conversar']) assert.ok(adulto.$('areas').innerHTML.includes('data-a="'+area+'"'));
   assert.doesNotMatch(adulto.$('areas').innerHTML,/data-a="studio"/);
-  assert.match(adulto.$('acoes').innerHTML,/Minha conta/);
+  assert.match(adulto.$('contaMenu').innerHTML,/Minha conta/);
   const admin=await iniciar({nome:'Pessoa fictícia'},true);
   assert.match(admin.$('areas').innerHTML,/data-a="studio"/);
 });
@@ -71,4 +71,17 @@ test('perfis estão no menu lateral; seleção de outra área abre Adaptar',asyn
   m.abrir();
   await m.$('perfis').onclick({target:{closest:()=>({dataset:{p:'di'}})}});
   assert.deepEqual(m.chamados.slice(-4),['fechar','foco:abrirMenu','perfil:di','foco:tela']);
+});
+
+
+test('privacidade precede o perfil fixo com nome, foto Google e iniciais de reserva',async()=>{
+  const html=web('app.html');
+  assert.match(html,/id="acoes"[\s\S]+id="contaMenu"[\s\S]+credito-lateral/);
+  const adulto=await iniciar({nome:'Pessoa Fictícia',foto:'https://lh3.googleusercontent.com/a/foto-ficticia=s96-c'},false);
+  assert.match(adulto.$('acoes').innerHTML,/Privacidade/);
+  assert.doesNotMatch(adulto.$('acoes').innerHTML,/id="aConta"/);
+  assert.match(adulto.$('contaMenu').innerHTML,/avatar-conta[\s\S]+PF[\s\S]+<img src="https:\/\/lh3\.googleusercontent\.com\/a\/foto-ficticia=s96-c"[\s\S]+referrerpolicy="no-referrer"[\s\S]+Pessoa Fictícia/);
+  const semFoto=await iniciar({nome:'Pessoa Fictícia',foto:'https://mau.invalid/foto.jpg'},false);
+  assert.match(semFoto.$('contaMenu').innerHTML,/PF/);
+  assert.doesNotMatch(semFoto.$('contaMenu').innerHTML,/<img/);
 });

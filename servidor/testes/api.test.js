@@ -15,7 +15,7 @@ const ouvir = (porta, f) => new Promise(r => { const s = createServer(async (a, 
 const google = await ouvir(18081, (a, b, c) => {
   if(a.url === '/jwks') return b.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify({keys:[jwk]}));
   const f = new URLSearchParams(c), ok = f.get('client_secret') === 'seg' && createHash('sha256').update(f.get('code_verifier')).digest('base64url') === g.q.code_challenge;
-  const d = { iss: 'https://accounts.google.com', aud: g.mau === 'aud' ? 'outro' : 'cid', exp: Date.now() / 1e3 + 600, iat: Date.now()/1e3, nonce: g.mau === 'nonce' ? 'x' : g.q.nonce, email: 'ana@gmail.com', email_verified: g.mau !== 'email', sub: '77', given_name: 'Ana' };
+  const d = { iss: 'https://accounts.google.com', aud: g.mau === 'aud' ? 'outro' : 'cid', exp: Date.now() / 1e3 + 600, iat: Date.now()/1e3, nonce: g.mau === 'nonce' ? 'x' : g.q.nonce, email: 'ana@gmail.com', email_verified: g.mau !== 'email', sub: '77', given_name: 'Ana', name:'Ana Fictícia', picture: g.mau==='foto'?'https://example.invalid/foto':'https://lh3.googleusercontent.com/a/teste-ficticio=s96-c' };
   const parte = Buffer.from(JSON.stringify({alg:'RS256',kid:'teste'})).toString('base64url')+'.'+Buffer.from(JSON.stringify(d)).toString('base64url');
   const assinatura = g.mau === 'assinatura' ? 'AA' : sign('RSA-SHA256',Buffer.from(parte),privateKey).toString('base64url');
   b.writeHead(ok ? 200 : 400).end(JSON.stringify({ id_token: parte+'.'+assinatura }));
@@ -63,6 +63,14 @@ test('login com o Google e tentativas falsas', async () => {
   const r = await tenta(''); assert.equal(r.headers.get('location'), '/app');
   assert.match(r.headers.getSetCookie().find(c => c.startsWith('sessao=')), /HttpOnly.*SameSite=Lax/i);
   assert.equal((await (await vai(pega(r, 'sessao'), 'GET', '/api/eu')).json()).conta.email, 'ana@gmail.com');
+  const sessao=pega(r,'sessao'), foto='https://lh3.googleusercontent.com/a/teste-ficticio=s96-c';
+  const conta=(await (await vai(sessao,'GET','/api/eu')).json()).conta;
+  assert.equal(conta.nome,'Ana Fictícia'); assert.equal(conta.foto,foto);
+  assert.equal((await (await vai(sessao,'GET','/api/meus-dados')).json()).conta.foto,foto);
+  assert.equal((await (await vai('','GET','/api/eu')).json()).conta,null);
+  const invalida=await tenta('foto');
+  assert.equal((await (await vai(pega(invalida,'sessao'),'GET','/api/eu')).json()).conta.foto,null);
+
   for (const m of ['aud', 'nonce', 'email', 'assinatura']) assert.equal((await tenta(m)).headers.get('location'), '/?aviso=google', m);
   assert.equal((await tenta('', 'outro')).headers.get('location'), '/?aviso=expirou');
   assert.equal((await vai('', 'GET', '/auth/google?papel=apoio')).headers.get('location'), '/?aviso=idade');

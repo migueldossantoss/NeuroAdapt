@@ -6,6 +6,7 @@ import { q, pool } from './banco.js';
 import { chavesGoogle, validarToken } from './oidc.js';
 import { abrir, fechar, indice, resumo, sorteio } from './cofre.js';
 import { config } from './config.js';
+import { fotoGoogle } from './foto-google.js';
 
 const DURA = 12 * 3600, pre = config.https ? '__Host-' : '', SESSAO = pre + 'sessao', IDA = pre + 'ida';
 export const VERSAO_AUTORIZACAO = '2026-12-22';
@@ -28,7 +29,7 @@ export async function quem(req, _res, next) {
 }
 export const adulto = (req, res, next) => req.conta ? next() : res.status(401).json({ erro: 'Entre como responsável ou professor de apoio.' });
 
-async function entrarNaConta(res, { sub, nome, email, papel }) {
+async function entrarNaConta(res, { sub, nome, email, papel, foto }) {
   const g = indice('google', sub);
   // O id é criado antes para a cifra ficar presa à conta certa.
   const c = await pool.connect();
@@ -36,7 +37,7 @@ async function entrarNaConta(res, { sub, nome, email, papel }) {
   try {
     await c.query('begin');
     const {rows:[{id}]} = await c.query("insert into contas (google_hash, papel, cifrado, adulto_em, adulto_versao) values ($1,$2,''::bytea,now(),$3) on conflict (google_hash) do update set papel=excluded.papel, adulto_em=now(), adulto_versao=excluded.adulto_versao, ultimo_acesso=now() returning id", [g,papel,VERSAO_AUTORIZACAO]);
-    await c.query('update contas set cifrado=$2 where id=$1',[id,fechar({nome:String(nome||'').slice(0,60),email:String(email||'').slice(0,200)},'conta:'+id)]);
+    await c.query('update contas set cifrado=$2 where id=$1',[id,fechar({nome:String(nome||'').slice(0,60),email:String(email||'').slice(0,200),foto:fotoGoogle(foto)},'conta:'+id)]);
     await c.query("insert into sessoes (hash,conta_id,expira_em) values ($1,$2,now()+$3*interval '1 second')",[resumo(s),id,DURA]);
     await c.query('commit');
   } catch (x) { await c.query('rollback'); throw x; } finally { c.release(); }
@@ -85,7 +86,7 @@ entrada.get('/google/callback', async (req, res) => {
     d = validarToken(id_token, chaves, config.google.id, p.nonce);
   } catch { console.error('login: falha', etapa); return volta(res, 'google'); }
   try {
-    await entrarNaConta(res, { sub: d.sub, nome: d.given_name || d.name, email: d.email, papel: p.papel });
+    await entrarNaConta(res, { sub: d.sub, nome: d.name || d.given_name, email: d.email, papel: p.papel, foto: d.picture });
   } catch (x) {
     const codigo = typeof x?.code === 'string' && /^[0-9A-Z]{5}$/.test(x.code) ? x.code : 'SEM_CODIGO';
     console.error('login: falha ao abrir sessão', codigo); return volta(res, 'banco');

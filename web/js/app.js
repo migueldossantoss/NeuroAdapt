@@ -31,10 +31,23 @@ function depoisMenu(fn) {
   bootstrap.Offcanvas.getInstance(menu)?.hide();
 }
 function acoes() {
-  $('acoes').innerHTML = `<button class="nav-link" id="aTema" aria-label="Trocar o tema">${ic(ap.tema === 'dark' ? 'sun' : 'moon')}<span>${ap.tema === 'dark' ? 'Tema claro' : 'Tema escuro'}</span></button><button class="nav-link" id="aAc">${ic('person-standing')}<span>Acessibilidade</span></button>${S.conta ? `<button class="nav-link" id="aConta" aria-label="Minha conta">${ic('user')}<span>Minha conta <small class="d-block suave">${e(S.conta.nome.split(' ')[0])}</small></span></button>` : `<a class="nav-link" href="/">${ic('log-in')}<span>Entrar</span></a>`}<a class="nav-link" href="/privacidade">${ic('shield')}<span>Privacidade</span></a>`;
+  const conta = S.conta;
+  const nome = conta?.nome?.trim() || 'Minha conta';
+  const iniciais = nome.split(/\s+/).slice(0,2).map(p=>p[0]).join('').toUpperCase();
+  const foto = typeof conta?.foto === 'string' && /^https:\/\/lh3\.googleusercontent\.com\/a-?\/[A-Za-z0-9_=-]+$/.test(conta.foto) ? conta.foto : '';
+  $('acoes').innerHTML = `<button class="nav-link" id="aTema" aria-label="Trocar o tema">${ic(ap.tema === 'dark' ? 'sun' : 'moon')}<span>${ap.tema === 'dark' ? 'Tema claro' : 'Tema escuro'}</span></button><button class="nav-link" id="aAc">${ic('person-standing')}<span>Acessibilidade</span></button><a class="nav-link" href="/privacidade">${ic('shield')}<span>Privacidade</span></a>`;
+  $('contaMenu').innerHTML = `${conta ? `<button class="nav-link conta-lateral" id="aConta" aria-label="Minha conta: ${e(nome)}"><span class="avatar-conta" aria-hidden="true"><span>${e(iniciais)}</span>${foto ? `<img src="${e(foto)}" alt="" referrerpolicy="no-referrer" width="40" height="40">` : ''}</span><span class="nome-conta"><strong>${e(nome)}</strong><small class="d-block suave">Minha conta</small></span></button>` : `<a class="nav-link conta-lateral" href="/">${ic('log-in')}<span>Entrar</span></a>`}`;
   $('aTema').onclick = () => { ap.tema = ap.tema === 'dark' ? 'light' : 'dark'; aparencia(); acoes(); $('aTema').focus(); };
   $('aAc').onclick = () => depoisMenu(telaAcess);
-  if (S.conta) $('aConta').onclick = () => depoisMenu(telaConta);
+  if (conta) {
+    const botao = $('aConta');
+    botao.onclick = () => depoisMenu(telaConta);
+    const img = botao.querySelector('img');
+    if (img) {
+      img.onerror = () => img.remove();
+      if (img.complete && !img.naturalWidth) img.remove();
+    }
+  }
 }
 $('menu').addEventListener('shown.bs.offcanvas', () => $('abrirMenu').setAttribute('aria-expanded','true'));
 $('menu').addEventListener('hidden.bs.offcanvas', () => $('abrirMenu').setAttribute('aria-expanded','false'));

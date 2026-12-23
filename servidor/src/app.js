@@ -14,7 +14,7 @@ app.use(telemetria.middleware);
 app.set('trust proxy', config.producao ? 1 : false);
 app.use(helmet({
   contentSecurityPolicy: { useDefaults: false, directives: {
-    defaultSrc: ["'none'"], scriptSrc: ["'self'", "'wasm-unsafe-eval'"], styleSrc: ["'self'"], styleSrcAttr: ["'unsafe-inline'"], imgSrc: ["'self'", 'data:'], fontSrc: ["'self'"], connectSrc: ["'self'"],
+    defaultSrc: ["'none'"], scriptSrc: ["'self'", "'wasm-unsafe-eval'"], styleSrc: ["'self'"], styleSrcAttr: ["'unsafe-inline'"], imgSrc: ["'self'", 'data:', 'https://lh3.googleusercontent.com'], fontSrc: ["'self'"], connectSrc: ["'self'"],
     mediaSrc: ["'self'", 'blob:'], manifestSrc: ["'self'"], baseUri: ["'none'"], formAction: ["'self'", 'https://accounts.google.com'], frameAncestors: ["'none'"], ...(config.https && { upgradeInsecureRequests: [] }) } },
   strictTransportSecurity: config.https ? { maxAge: 31_536_000 } : false, referrerPolicy: { policy: 'no-referrer' }, crossOriginEmbedderPolicy: false,
 }));
