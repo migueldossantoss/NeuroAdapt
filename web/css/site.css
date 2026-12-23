@@ -150,3 +150,72 @@ body{overflow-x:visible;line-height:var(--lh);letter-spacing:var(--ls);word-spac
 .avatar-conta img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:50%}
 .nome-conta{min-width:0;overflow-wrap:anywhere;line-height:1.3}
 .nome-conta small{font-size:.78rem;font-weight:400}
+
+/* V8: painel de trabalho, conversa e conta com a mesma escala de leitura da aplicação. */
+.nav-section-title{font-family:inherit;font-size:.8rem;font-weight:700;color:var(--suave);margin:0 0 .5rem .7rem}
+.nav-lateral .nav-link{padding:.55rem .65rem}
+.v8-dashboard{max-width:76rem;margin:0 auto;display:grid;gap:1.5rem}
+.v8-intro,.v8-chat-head{display:flex;align-items:flex-start;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+.v8-intro h1,.v8-chat-head h1{font-size:clamp(1.6rem,3vw,2.4rem);margin:0 0 .35rem}
+.v8-intro p,.v8-chat-head p{margin:0}
+.v8-eyebrow{font-size:.85rem;color:var(--claro);font-weight:700;margin-bottom:.4rem!important}
+.v8-icone{display:grid;place-items:center;flex:none;width:2.5rem;height:2.5rem;max-width:100%;background:var(--cartao);border:1px solid var(--linha);border-radius:10px;color:var(--claro)}
+.v8-icone-grande{height:3.5rem;width:3.5rem;font-size:1.4rem}
+.v8-hero{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:1.2rem;align-items:center;background:var(--painel);border:1px solid var(--linha);border-left:4px solid var(--claro);padding:clamp(1rem,3vw,2rem);border-radius:14px}
+.v8-hero h2{font-size:clamp(1.25rem,2vw,1.8rem);margin-bottom:.5rem}
+.v8-perfil-atual{padding:1rem;background:var(--cartao);border:1px solid var(--linha);border-radius:12px}
+.v8-perfil-atual strong{display:block;font-size:1.35rem;margin:.15rem 0}
+.v8-perfil-atual p{margin:.25rem 0 .5rem}
+.v8-perfil-atual small{color:var(--suave)}
+.v8-section-title{font-size:1.25rem;margin:0 0 .75rem}
+.v8-metricas,.v8-atalhos,.studio-workflows{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,11rem),1fr));gap:.75rem}
+.v8-metrica{display:grid;gap:.3rem;background:var(--painel);border:1px solid var(--linha);border-radius:12px;padding:1rem}
+.v8-metrica>.i{color:var(--claro)}
+.v8-metrica strong{font-size:1.5rem;line-height:1.3}
+.v8-metrica span{color:var(--suave)}
+.v8-atalhos,.studio-workflows{grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr))}
+.v8-atalho{display:flex;align-items:center;text-align:left;gap:.75rem;color:var(--texto);background:var(--painel);border:1px solid var(--controle);border-radius:12px;padding:.85rem;min-height:5rem;min-width:0;overflow-wrap:anywhere}
+.v8-atalho:hover{background:var(--cartao)}
+.v8-atalho>span:nth-child(2),.v8-atalho>strong{flex:1;min-width:0}
+.v8-atalho strong,.v8-atalho small{display:block}
+.v8-atalho small{color:var(--suave);font-size:.83rem;margin-top:.15rem}
+.v8-nota{font-size:.85rem;margin:0}
+.v8-chat{display:grid;gap:1rem}
+.v8-contexto{display:flex;justify-content:space-between;align-items:center;gap:.75rem;flex-wrap:wrap;background:var(--cartao);padding:.75rem 1rem;border:1px solid var(--linha);border-radius:10px}
+.v8-contexto span>.i{margin-right:.45rem}
+.v8-chat-painel{display:grid;gap:.8rem;padding:clamp(.75rem,2vw,1.25rem)}
+.v8-log{display:flex;flex-direction:column;gap:1rem;min-height:32vh;max-height:max(20rem,50vh);overflow-y:auto;overscroll-behavior:contain;padding:.3rem}
+.v8-chat-vazio{margin:auto;text-align:center;max-width:35ch;padding:1rem}
+.v8-chat-vazio>.i{color:var(--claro);width:2.2rem;height:2.2rem;margin-bottom:.8rem}
+.v8-chat-vazio h2{font-size:1.2rem}
+.v8-msg{display:flex;gap:.65rem;align-items:flex-start}
+.v8-msg-eu{flex-direction:row-reverse}
+.v8-msg-avatar{display:grid;place-items:center;width:2rem;height:2rem;flex:none;background:var(--cartao);border:1px solid var(--linha);color:var(--claro);border-radius:50%}
+.v8-msg .fala{min-width:0;max-width:min(85%,65ch);white-space:normal}
+.v8-msg .fala p{white-space:pre-wrap;margin:.3rem 0}
+.v8-msg-nome{display:block;font-size:.85rem;color:var(--suave)}
+.v8-sugestoes,.v8-compositor-acoes,.v8-profile-actions{display:flex;gap:.5rem;flex-wrap:wrap}
+.v8-compositor{display:grid;gap:.5rem;border-top:1px solid var(--linha);padding-top:.75rem}
+.v8-compositor label{font-weight:700}
+.v8-compositor textarea{resize:vertical;min-height:4rem}
+.v8-compositor-acoes{justify-content:space-between;align-items:center}
+.v8-profile{display:grid;gap:1rem}
+.v8-profile-head{display:flex;gap:1rem;align-items:center;flex-wrap:wrap}
+.v8-profile-head h3,.v8-profile-section h3{font-size:1.2rem;margin:0 0 .4rem}
+.v8-profile-head p{margin:0}
+.v8-profile-avatar{flex:0 0 72px;width:72px;height:72px;font-size:1.2rem}
+.v8-profile-section{border-top:1px solid var(--linha);padding-top:1rem}
+.studio-workflows .v8-atalho{min-height:4rem}
+@media(max-width:1199px){.v8-hero{grid-template-columns:1fr}}
+@media(max-width:575px){.v8-intro>.v8-icone-grande{display:none}.v8-msg{gap:.35rem}.v8-msg .fala{max-width:calc(100% - 2.35rem)}.v8-log{max-height:55vh}.v8-profile-actions>*{flex:1 1 auto}}
+/* Reflow a 200%: títulos e controles podem quebrar linha, inclusive no cabeçalho móvel. */
+.v8-dashboard,.v8-dashboard>*,.v8-intro>div,.v8-hero>div,.v8-chat-head>div{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.v8-dashboard .btn,.v8-chat .btn,.v8-profile .btn{min-width:0;overflow-wrap:anywhere}
+@media(max-width:1199px){.v8-hero{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:991.98px){
+  .barra-mobile{flex-wrap:wrap;padding:.5rem;gap:.5rem}
+  .barra-mobile>.marca-lateral{min-width:0;max-width:100%;overflow-wrap:anywhere}
+  .barra-mobile>.btn{flex:0 1 auto;min-width:0}
+  .cabecalho-lateral{flex-wrap:wrap}
+  .cabecalho-lateral .marca-lateral{min-width:0;max-width:100%;overflow-wrap:anywhere}
+}

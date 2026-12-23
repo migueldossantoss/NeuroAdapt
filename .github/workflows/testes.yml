@@ -29,3 +29,24 @@ jobs:
       - name: Site
         working-directory: web
         run: npm ci --ignore-scripts && npm run build && npm audit --omit=dev --audit-level=high
+  interface-v8:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - name: Compilar interface
+        working-directory: web
+        run: npm ci --ignore-scripts && npm run build
+      - name: Chromium local no runner (sem APIs externas)
+        run: |
+          pip install playwright==1.62.0
+          if command -v google-chrome >/dev/null; then
+            export CHROMIUM_EXECUTABLE="$(command -v google-chrome)"
+          else
+            python -m playwright install --only-shell --with-deps chromium
+          fi
+          python testes/v8_browser.py

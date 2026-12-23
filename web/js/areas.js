@@ -1,14 +1,42 @@
 import { $, fontesRag, api, anunciar, lembrarFoco, ap, aparencia, calar, e, falar, forte, guarda, ic, pic } from './base.js';
 import { aviso, fecharJanela, janela, ocupado, PERFIS, S } from './estado.js';
+import { situarConversa } from './conversa.js';
 import { mostrarCodigo } from './adaptar.js';
 const titulo = (t, s) => `<h1 class="tw:text-2xl! tw:mb-1">${t}</h1><p class="suave">${s}</p>`, meio = h => `<div class="tw:max-w-5xl tw:mx-auto">${h}</div>`;
 /* ---- conversar ---- */
 export function telaConversar(t) {
-  const falas = S.conversa.length ? S.conversa : [{ quem: 'assistant', texto: 'Olá! Posso explicar o texto que você colou. O que você quer saber?' }];
-  t.innerHTML = meio(`${titulo('Conversar', 'A IA responde sobre o texto que está em Adaptar.')}<div class="painel"><div class="tw:flex tw:flex-col tw:gap-3 tw:overflow-auto tw:min-h-[40vh] tw:max-h-[56vh]" id="log" role="log" aria-label="Conversa" aria-live="polite">${falas.map(f => `<div class="fala ${f.quem === 'user' ? 'eu' : ''}"><span class="visually-hidden">${f.quem === 'user' ? 'Você: ' : 'Assistente: '}</span>${e(f.texto)}${fontesRag(f)}</div>`).join('')}</div><div class="tw:flex tw:flex-wrap tw:gap-2 tw:my-3">${['O que é este texto?', 'O que eu preciso fazer?', 'Quando?'].map(s => `<button class="btn btn-sm btn-linha" data-q="${s}">${s}</button>`).join('')}</div><form class="input-group" id="fMsg"><input class="form-control" id="msg" maxlength="500" placeholder="Pergunte algo sobre o texto" aria-label="Sua pergunta" autocomplete="off"><button class="btn btn-verde" id="bMsg">Enviar</button></form><p class="suave tw:text-sm tw:mt-3 tw:mb-0">O texto e as perguntas são enviados ao Groq. A IA pode errar.</p></div>`);
-  $('log').scrollTop = 1e6;
-  const vai = q => { if (!q.trim()) return; if (!confirm('Confirme que o texto e a pergunta não contêm dados pessoais ou sensíveis. Serão enviados à Groq.')) return; if (!S.texto.trim()) return aviso('Cole um texto em Adaptar primeiro.'); if ($('bMsg').disabled) return; S.conversa.push({ quem: 'user', texto: q.trim() }); telaConversar(t); ocupado($('bMsg'), 'Pensando…', async () => { const r = await api('POST', '/conversar', { texto: S.texto, perfil: S.perfil, falas: S.conversa.slice(-9).map(({quem,texto})=>({quem,texto})), revisaoPrivacidade: true }); S.conversa.push({ quem: 'assistant', texto: r.texto.slice(0, 2000), fontes:r.fontes }); }).then(() => { if (S.conversa.at(-1)?.quem === 'user') S.conversa.pop(); if ($('log')) { telaConversar(t); $('msg').focus(); } }); };
-  $('fMsg').onsubmit = ev => { ev.preventDefault(); vai($('msg').value); }; t.querySelectorAll('[data-q]').forEach(b => b.onclick = () => vai(b.dataset.q));
+  const chat = situarConversa(S);
+  const pronto = !!chat.texto.trim();
+  const falas = chat.falas;
+  t.innerHTML = meio(`<section class="v8-chat" id="chat-raiz"><header class="v8-chat-head"><div><h1>NeuroAdapt AI</h1><p class="suave">Converse sobre seu texto de referência.</p></div><button type="button" class="btn btn-linha" id="chatNovo" ${chat.pendente || !falas.length ? 'disabled' : ''}>${ic('refresh-cw')}Nova conversa</button></header>
+  <div class="v8-contexto"><span>${ic('file-text')}<strong>${pronto ? 'Texto de referência disponível' : 'Nenhum texto de referência'}</strong> · ${e(PERFIS[chat.perfil][0])}</span><button type="button" class="btn btn-linha" id="chatFonte">${pronto ? 'Editar texto' : 'Adicionar texto'}</button></div>
+  <div class="painel v8-chat-painel"><div id="log" class="v8-log" role="log" aria-label="Conversa" aria-live="polite" aria-busy="${chat.pendente}">${falas.length ? falas.map((f,i) => `<article class="v8-msg ${f.quem==='user'?'v8-msg-eu':''}"><span class="v8-msg-avatar" aria-hidden="true">${ic(f.quem==='user'?'user-round':'brain-circuit')}</span><div class="fala ${f.quem==='user'?'eu':''}"><strong class="v8-msg-nome">${f.quem==='user'?'Você':'NeuroAdapt AI'}</strong><p>${e(f.texto)}</p>${fontesRag(f)}${f.quem==='assistant'?`<button type="button" class="btn btn-sm btn-linha" data-ouvir="${i}">${ic('volume-2')}Ouvir resposta</button>`:''}</div></article>`).join('') : `<div class="v8-chat-vazio">${ic('message-square')}<h2>Como posso ajudar?</h2><p>${pronto?'Escolha uma pergunta ou escreva a sua.':'Adicione primeiro um texto em Adaptar para começar.'}</p></div>`}${chat.pendente?'<p role="status">Aguardando resposta…</p>':''}</div>
+  <div class="v8-sugestoes">${['O que é este texto?', 'O que eu preciso fazer?', 'Quando?'].map(q=>`<button type="button" class="btn btn-sm btn-linha" data-q="${q}" ${!pronto||chat.pendente?'disabled':''}>${q}</button>`).join('')}</div>
+  <form id="fMsg" class="v8-compositor"><label for="msg">Sua pergunta</label><textarea class="form-control" id="msg" rows="2" maxlength="500" placeholder="Digite sua pergunta" autocomplete="off" ${!pronto||chat.pendente?'disabled':''}></textarea><div class="v8-compositor-acoes"><span id="chatContagem" class="suave">0 / 500</span><button type="submit" class="btn btn-verde" id="bMsg" ${!pronto||chat.pendente?'disabled':''}>${ic('send')}Enviar</button></div></form></div>
+  <p class="suave v8-nota">O texto e as perguntas são enviados ao Groq somente após sua confirmação. A IA pode errar. O histórico fica apenas nesta sessão.</p></section>`);
+  const log = $('log'), msg = $('msg');
+  log.scrollTop = log.scrollHeight;
+  msg.value = chat.rascunho;
+  const contar = () => $('chatContagem').textContent = msg.value.length + ' / 500';
+  contar(); msg.oninput = () => { chat.rascunho = msg.value; contar(); };
+  $('chatFonte').onclick = () => dispatchEvent(new CustomEvent('ir',{detail:'adaptar'}));
+  $('chatNovo').onclick = () => { if (chat.pendente) return; chat.falas = []; chat.rascunho = ''; calar(); telaConversar(t); $('msg').focus(); anunciar('Nova conversa iniciada.'); };
+  t.querySelectorAll('[data-ouvir]').forEach(b => b.onclick = () => falar(falas[Number(b.dataset.ouvir)].texto));
+  async function vai(q) {
+    q=q.trim(); if (!q || q.length>500 || !pronto || chat.pendente) return;
+    if (!confirm('Confirme que o texto e a pergunta não contêm dados pessoais ou sensíveis. Serão enviados à Groq.')) return;
+    chat.pendente=true; chat.rascunho=''; chat.falas.push({quem:'user',texto:q});
+    const payload={texto:chat.texto,perfil:chat.perfil,falas:chat.falas.slice(-9).map(({quem,texto})=>({quem,texto})),revisaoPrivacidade:true};
+    telaConversar(t);
+    try {
+      const r=await api('POST','/conversar',payload);
+      chat.falas.push({quem:'assistant',texto:r.texto.slice(0,2000),fontes:r.fontes});
+      chat.falas=chat.falas.slice(-40);
+    } catch(x) { chat.falas.pop(); chat.rascunho=q; if (S.chat===chat) aviso(x.message); }
+    finally { chat.pendente=false; if (S.chat===chat && $('chat-raiz')) { telaConversar(t); $('msg').focus(); } }
+  }
+  $('fMsg').onsubmit=ev=>{ev.preventDefault();vai(msg.value);};
+  t.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>vai(b.dataset.q));
 }
 /* ---- quadro ---- */
 export function telaQuadro(t) {
@@ -81,7 +109,15 @@ addEventListener('libras', ({ detail: d }) => {
 });
 /* ---- conta e acessibilidade ---- */
 export function telaConta() {
-  const c = S.conta; janela('Minha conta', `<p><b>${e(c.nome)}</b><br><span class="suave">${e(c.email)} · ${c.papel === 'apoio' ? 'Professor de apoio' : 'Responsável'}</span></p><div class="tw:grid tw:gap-2"><button class="btn btn-linha" id="kSair">${ic('log-out')}Sair</button><a class="btn btn-linha" href="/api/meus-dados" download>${ic('download')}Baixar os meus dados</a><button class="btn btn-outline-danger" id="kFim">Apagar a conta e todos os dados</button></div><p class="tw:mt-4 tw:mb-0"><a href="/privacidade">Como cuidamos dos dados</a></p>`);
+  const c = S.conta; if (!c) return;
+  const nome=c.nome?.trim() || 'Minha conta', iniciais=nome.split(/\s+/).slice(0,2).map(p=>p[0]).join('').toUpperCase();
+  const foto=typeof c.foto==='string' && /^https:\/\/lh3\.googleusercontent\.com\/a-?\/[A-Za-z0-9_=-]+$/.test(c.foto) ? c.foto : '';
+  janela('Minha conta', `<div class="v8-profile"><div class="v8-profile-head"><span class="avatar-conta v8-profile-avatar" aria-hidden="true"><span>${e(iniciais)}</span>${foto?`<img id="kFoto" src="${e(foto)}" alt="" referrerpolicy="no-referrer" width="72" height="72">`:''}</span><div><h3>${e(nome)}</h3><p class="suave">${e(c.email)}</p><span>${c.papel==='apoio'?'Professor de apoio':'Responsável'}</span></div></div>
+  <section class="v8-profile-section"><h3>Preferências</h3><p>Perfil de aprendizagem selecionado: <strong>${e(PERFIS[S.perfil][0])}</strong>. Mude o perfil pelo menu lateral.</p><button class="btn btn-linha" id="kAcess">${ic('person-standing')}Acessibilidade e leitura</button></section>
+  <section class="v8-profile-section"><h3>Privacidade e dados</h3><div class="v8-profile-actions"><a class="btn btn-linha" href="/api/meus-dados" download>${ic('download')}Baixar meus dados</a><a class="btn btn-linha" href="/privacidade">${ic('shield')}Política de privacidade</a></div></section>
+  <section class="v8-profile-section"><h3>Conta</h3><div class="v8-profile-actions"><button class="btn btn-linha" id="kSair">${ic('log-out')}Sair</button><button class="btn btn-outline-danger" id="kFim">Apagar a conta e todos os dados</button></div></section></div>`);
+  const img=$('kFoto'); if(img){img.onerror=()=>img.remove();if(img.complete&&!img.naturalWidth)img.remove();}
+  $('kAcess').onclick=telaAcess;
   const fim = () => { calar(); window.Visao?.trocar({}); guarda.limpar(); location.href = '/'; };
   $('kSair').onclick = () => ocupado($('kSair'), 'Saindo…', async () => { await api('POST', '/sair'); fim(); });
   $('kFim').onclick = () => confirmar('Apagar a conta?', 'Perfis de alunos, histórias com código e sinais ensinados serão apagados. Não dá para desfazer.', async () => { await api('DELETE', '/conta'); fim(); }, 'Apagar tudo');

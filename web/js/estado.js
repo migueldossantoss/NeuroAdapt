@@ -5,7 +5,7 @@ export const MODELOS = {
   'Aviso da escola': 'Senhores responsáveis, a reunião de pais será realizada na quinta-feira, 11/02/2027, às 19h, no auditório. Solicitamos que tragam o caderno do aluno. Caso não possam comparecer, enviem um e-mail para a secretaria.',
   Ciências: 'A água do mar esquenta com o sol e vira vapor. O vapor sobe e forma as nuvens. Quando as nuvens ficam cheias, a água cai como chuva. A chuva volta para os rios e para o mar. Isso se chama ciclo da água.' };
 try { localStorage.removeItem('na_quadro'); } catch {}
-export const S = { conta: null, texto: '', perfil: 'tea', verbal: true, le: true, foco: '', personagem: true, ia: false, aluno: '', vista: 'adaptado', r: null, figs: null, h: null, passo: 0, feitos: new Set(), alunos: [], conversa: [], quadro: [], slide: 0 };
+export const S = { conta: null, texto: '', perfil: 'tea', verbal: true, le: true, foco: '', personagem: true, ia: false, aluno: '', vista: 'adaptado', r: null, figs: null, h: null, passo: 0, feitos: new Set(), alunos: [], quadro: [], slide: 0 };
 let t; export function aviso(m) { anunciar(String(m)); $('toast').firstElementChild.textContent = m; clearTimeout(t); bootstrap.Toast.getOrCreateInstance($('toast'), { delay: 4500 }).show(); }
 export function janela(titulo, html) { $('jTitulo').textContent = titulo; $('jCorpo').innerHTML = html; const m = $('janela'), j = bootstrap.Modal.getOrCreateInstance(m); if (m.classList.contains('show')) m.focus(); else { const origem=document.activeElement; m.addEventListener('hidden.bs.modal', () => { if(origem?.isConnected) origem.focus(); else $('tela')?.focus(); }, {once:true}); j.show(); } return j; }
 export const fecharJanela = () => bootstrap.Modal.getInstance($('janela'))?.hide();
