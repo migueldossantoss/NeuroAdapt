@@ -41,6 +41,8 @@ Veja [SECURITY.md](SECURITY.md).
 
 ## Créditos
 
+Desenvolvido pela equipe **Vector AI**.
+
 Detecção de mãos: [MediaPipe Hands](https://www.npmjs.com/package/@mediapipe/hands), Google, licença Apache 2.0. Dados de treino das letras: [BenardoKujava](https://github.com/BenardoKujava/Reconhecimento-de-Libras-em-Tempo-Real), licença MIT, em `docs/LICENCA-DADOS-LIBRAS.txt`.
 
 Pictogramas: Sergio Palao, [ARASAAC](https://arasaac.org), propriedade do Governo de Aragão (Espanha), licença CC BY-NC-SA. São baixados durante o uso e só podem ser usados sem fins comerciais.
