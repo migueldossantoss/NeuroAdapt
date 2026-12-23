@@ -73,3 +73,15 @@ def campos_adaptados(r):
 
 def revisar_adaptacao(plano, r):
     return n.conferir(plano.texto, campos_adaptados(r))
+
+
+APOIOS = {
+    'adaptado': 'Organize a explicação em texto claro, mantendo todas as informações.',
+    'uma': 'Organize os passos em ações pequenas e explícitas, uma por vez, sem eliminar condições ou fatos.',
+    'ouvir': 'Escreva frases naturais para leitura em voz alta, sem perder números, datas, unidades ou negações.',
+}
+
+
+def orientacao_aprendizagem(apoio):
+    regra = APOIOS.get(apoio)
+    return '\nPreferência de apresentação escolhida: ' + regra if regra else ''

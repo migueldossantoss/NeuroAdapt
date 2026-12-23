@@ -206,3 +206,18 @@ def test_multiagente_adaptacao_valida_uma_chamada(monkeypatch):
     assert len(pedidos)==1 and not d['fallback']
     assert d['agentes']['motor']=='nuvem' and d['agentes']['passos'][2]['id']=='visual'
     assert len(d['fontes'])==3 and '[VIS-01]' in pedidos[0][0]['content']
+
+
+def test_apoio_adaptativo_enum_e_mesma_chamada(monkeypatch):
+    pedidos = []
+    def falso(modelo, mensagens, *args, **kwargs):
+        pedidos.append(mensagens)
+        return {'titulo':'Livros','resumo':'Traga 12 livros.','oque':'Traga 12 livros.',
+                'passos':['Traga 12 livros.'],'frases':['Traga 12 livros.']}
+    monkeypatch.setattr(n, 'pedir', falso)
+    assert c.post('/adaptar',json={'texto':'Traga 12 livros.','apoio':'qualquer texto','ia':True}).status_code==422
+    d=c.post('/adaptar',json={'texto':'Traga 12 livros.','apoio':'ouvir','ia':True}).json()
+    assert len(pedidos)==1 and d['motor']=='IA' and not d['fallback']
+    assert 'leitura em voz alta' in pedidos[0][0]['content'] and not d['falta']
+    d=c.post('/adaptar',json={'texto':'Traga 12 livros.','apoio':'uma','ia':False}).json()
+    assert len(pedidos)==1 and d['motor']=='regras' and not d['falta']

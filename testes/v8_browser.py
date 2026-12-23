@@ -26,8 +26,13 @@ class Local(SimpleHTTPRequestHandler):
         if self.path=="/app": self.path="/app.html"
         super().do_GET()
     def do_POST(self):
+        payload=json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if self.path=="/api/adaptar":
+            return self.json({"titulo":"Livros","frases":["Traga 12 livros."],"resumo":"Traga 12 livros.","oque":"Traga 12 livros.","passos":["Traga 12 livros."],"quando":"Sem data.","cons":"Sem consequência.","acoes":True,"outras":[],"motor":"regras","original":payload["texto"],"g0":60,"g1":80,"falta":[],"totalMarcadores":1,"preservado":100,"expr":[],"glosas":["TRAGA LIVROS"],"diff":[]})
+        if self.path=="/api/imagens":
+            return self.json({"cenas":[],"falhou":False})
         assert self.path=="/api/conversar", self.path
-        SENT.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+        SENT.append(payload)
         self.json({"texto":"Resposta fictícia segura.","agentes":{"passos":[{"id":"core","estado":"roteado"}]}})
 
 def run():
@@ -94,6 +99,25 @@ def run():
                 assert len(SENT[-1]["falas"])==1
                 page.locator("#chatNovo").click()
                 assert page.get_by_text("Segunda pergunta",exact=True).count()==0
+                nav("aprendizagem")
+                page.get_by_role("heading",name="Minha aprendizagem").wait_for()
+                assert not page.locator("#memoria-ativa").is_checked()
+                page.locator("#memoria-ativa").check()
+                page.locator("#memoria-formato").select_option("uma")
+                page.locator("#memoria-adaptar").click()
+                for _ in range(2):
+                    page.locator("#bAdaptar").click()
+                    page.locator("#bAdaptar:not([disabled])").wait_for()
+                    page.get_by_role("heading",name="Texto adaptado").wait_for()
+                    page.locator("[data-feedback=sim]").wait_for()
+                    assert page.locator("[data-v=uma]").get_attribute("aria-pressed")=="true"
+                    page.locator("[data-feedback=sim]").click()
+                    assert page.locator("[data-feedback=sim]").get_attribute("aria-pressed")=="true"
+                nav("aprendizagem")
+                page.get_by_role("button",name="Usar formato sugerido").wait_for()
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1"), "learning overflow"
+                page.locator("#memoria-apagar").click()
+                assert not page.locator("#memoria-ativa").is_checked()
                 nav("studio")
                 page.get_by_role("heading",name="Visão geral").wait_for()
                 if width==1440 and os.getenv("V8_SCREENSHOTS"): page.screenshot(path="/tmp/v8-studio.png")

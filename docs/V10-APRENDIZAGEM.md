@@ -1,0 +1,5 @@
+# NeuroAdapt 10.0 — Adaptive Learning Intelligence
+
+Memória voluntária, desativada por padrão, exclusivamente em RAM na aba. Não grava textos, nomes, identificadores, diagnósticos, perfis ou feedback no servidor ou armazenamento local. Reinicia ao recarregar, mudar de perfil, selecionar um aluno ou apagar. Até 20 avaliações recentes; uma por modo/resultado, substituível. Sugestão exige duas avaliações úteis, maioria positiva e ausência de empate. Métricas representam preferência autorrelatada, não conhecimento ou diagnóstico.
+
+A preferência escolhida manualmente abre o próximo resultado no formato texto, um passo ou ouvir. Quando o usuário autoriza IA, somente esse enum opcional é enviado junto à mesma solicitação de adaptação; a orientação editorial é fixa no servidor. Nenhuma chamada adicional, treinamento, migração de banco ou serviço pago. Perfil de acessibilidade, consentimento e Guardian permanecem aplicados. Sem leitura declarada, não se impõe texto. Sem dados longitudinais entre sessões.

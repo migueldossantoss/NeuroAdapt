@@ -35,6 +35,7 @@ class Adaptar(BaseModel):
     texto: str = Texto
     perfil: Perfil = 'tea'
     ia: bool = False
+    apoio: Literal['adaptado','uma','ouvir'] | None = None
 
 
 class Historia(Adaptar):
@@ -90,7 +91,7 @@ def adaptar(d: Adaptar):
     if d.ia:
         try:
             exige_ia()
-            resultado = n.adaptar_ia(n.MODELO, '', t, d.perfil, '', plano.contexto())
+            resultado = n.adaptar_ia(n.MODELO, '', t, d.perfil, '', plano.contexto() + agentes.orientacao_aprendizagem(d.apoio))
             if any(agentes.revisar_adaptacao(plano, resultado)):
                 raise n.ErroIA('Divergência de marcadores detectada.')
         except n.ErroIA:

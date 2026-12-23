@@ -48,6 +48,7 @@ const historia = { titulo: 'Mario vai ao médico', revisada: true, dias: 7, cena
 
 test('aluno usa sem conta, mas não usa a IA nem áreas de adulto', async () => {
   assert.equal((await vai('', 'POST', '/api/adaptar', { texto: 'Oi.' })).status, 200);
+  assert.equal((await vai('', 'POST', '/api/adaptar', { texto: 'Oi.', apoio:'arbitrario' })).status, 422);
   assert.equal(visto.at(-1)[1], seg);
   for (const [m, u, b] of [['POST', '/api/adaptar', { texto: 'Oi.', ia: true }], ['POST', '/api/historia', { texto: 'Oi.', foco: 'x', ia: true }], ['POST', '/api/conversar', {}], ['GET', '/api/perfis'], ['GET', '/api/historias'], ['POST', '/api/historias', historia], ['GET', '/api/sinais'], ['GET', '/api/meus-dados'], ['DELETE', '/api/conta']])
     assert.equal((await vai('', m, u, b)).status, 401, u);
