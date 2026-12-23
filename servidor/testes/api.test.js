@@ -292,3 +292,22 @@ test('Studio registra apenas escolhas sintéticas, exporta e apaga resultados', 
   try {assert.equal((await vai(owner,'GET','/api/studio/resumo')).status,403);}
   finally {config.studioAtivo=true;}
 });
+
+test('história realista exige adulto, revisão, temas fixos e compartilha cotas', async () => {
+  const { config } = await import('../src/config.js');
+  const c = await entrar(971);
+  const url='/api/historia-realista', corpo={conceitos:['mochila','escola','livro'],revisao:true};
+  assert.equal((await vai('', 'POST',url,corpo)).status,401);
+  assert.equal((await vai(c,'POST',url,corpo)).status,503);
+  config.nanoBanana=true;
+  try {
+    const antes=visto.length;
+    for(const b of [{...corpo,revisao:false},{...corpo,texto:'dados fictícios'}, {...corpo,conceitos:['nome fictício']},{...corpo,conceitos:[]},{...corpo,conceitos:Array(5).fill('livro')}])
+      assert.equal((await vai(c,'POST',url,b)).status,422);
+    assert.equal(visto.length,antes);
+    assert.equal((await vai(c,'POST',url,corpo)).status,200);
+    assert.deepEqual(visto.at(-1),['/historia-realista',seg,JSON.stringify({conceitos:corpo.conceitos})]);
+    assert.equal((await vai(c,'POST','/api/ilustracao-ia',{conceito:'livro',estilo:'calmo',revisao:true})).status,200);
+    assert.equal((await vai(c,'POST',url,corpo)).status,429);
+  } finally {config.nanoBanana=false;}
+});

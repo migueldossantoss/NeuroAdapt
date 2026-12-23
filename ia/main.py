@@ -164,6 +164,19 @@ def ilustracao_ia(d: Ilustracao):
         raise HTTPException(503, 'Geração de imagens indisponível.')
 
 
+class HistoriaRealista(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    conceitos: list[Literal['escola','livro','mochila','relogio','agua','casa','natureza','ciencia','rotina']] = Field(min_length=1, max_length=4)
+
+
+@app.post('/historia-realista', dependencies=dentro)
+def historia_realista(d: HistoriaRealista):
+    try:
+        return nano_banana.gerar_historia(d.conceitos)
+    except nano_banana.Indisponivel:
+        raise HTTPException(503, 'Geração de imagens indisponível.')
+
+
 class ExperimentoStudio(BaseModel):
     model_config = ConfigDict(extra='forbid')
     tipo: Literal['rag','adaptacao','historia','seguranca']

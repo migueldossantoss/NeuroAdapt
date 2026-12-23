@@ -1,3 +1,4 @@
+import { TEMAS, sugerirTema, corpoHistoriaRealista } from './historia-realista.js';
 import { $, fontesRag, api, anunciar, lembrarFoco, calar, cinema, CREDITO, e, falaDaCena, falar, forte, ic, pic, real } from './base.js';
 import { aviso, fecharJanela, janela, MODELOS, ocupado, PERFIS, S } from './estado.js';
 const VISTAS = [['adaptado', 'Adaptado', 'sparkle'], ['historia', 'Contar uma história', 'book-heart'], ['uma', 'Uma coisa por vez', 'check'], ['imagens', 'Só imagens', 'image'], ['diff', 'Diff Visual', 'code-xml'], ['hq', 'Quadrinhos', 'message-square'], ['ouvir', 'Ouvir e ler', 'volume-2']];
@@ -63,11 +64,20 @@ const AD = {
 const CORES = ['#f7c873', '#9fd3c7', '#c7b3ea', '#f4a988', '#a9cdea', '#c9dc92'];
 function quadrinho(f, i) { const imp = i % 2, pele = ['#c98a5e', '#8a5a3c', '#e8b690', '#6d4530'][i % 4], b = ['M120 126l30-22', 'M120 126l26 18', 'M120 126l24-44'][i % 3] + 'M72 126l-14 26';
   return `<svg viewBox="0 0 300 190" aria-hidden="true"><rect width="300" height="190" fill="${CORES[i % 6]}"/><circle cx="${imp ? 60 : 240}" cy="80" r="70" fill="#fff" opacity=".9"/><rect y="160" width="300" height="30" fill="#201e1a" opacity=".16"/><g transform="translate(${imp ? 120 : -10} 0)" stroke="#201e1a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M72 176v-52q0-20 24-20t24 20v52z" fill="${['#5f9e7e', '#d0605e', '#4a6fa5', '#8b5cf6'][i % 4]}"/><path d="${b}" fill="none" stroke-width="10"/><path d="${b}" fill="none" stroke="${pele}" stroke-width="5"/><circle cx="96" cy="74" r="28" fill="${pele}"/><path d="M68 72q0-32 30-30 28 0 26 28-14-14-30-13-16 1-26 15z" fill="#201e1a"/><path d="M88 78v3M106 78v3" fill="none" stroke-width="4"/><path d="M89 89q8 7 16 0" fill="none"/></g>${f?.img ? `<image href="/imagens/${e(f.img)}" x="${imp ? 10 : 190}" y="30" width="100" height="100"/>` : `<svg x="${imp ? 22 : 202}" y="42" width="76" height="76" viewBox="0 0 24 24" fill="none" stroke="#201e1a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${ic(f?.icone || 'star').replace(/<\/?svg[^>]*>/g, '')}</svg>`}</svg>`; }
+function blocoHistoriaRealista(h) {
+  if (!S.conta) return '';
+  if (!S.ilustracaoIa) return '<div class="bloco"><h3>História realista · Nano Banana 3</h3><p class="suave">Geração de imagens desativada. A história em texto continua disponível.</p></div>';
+  if (!h.cenas.length) return '';
+  return `<div class="bloco"><h3>História realista · Nano Banana 3</h3><p class="suave">Escolha os temas das primeiras quatro cenas. A IA cria uma imagem fotorrealista com painéis em sequência. Somente os temas são enviados ao Google. Nenhuma foto ou texto pessoal é enviado. A imagem não é salva nem compartilhada pelo código.</p>
+  ${h.cenas.slice(0,4).map((c,i)=>`<label class="form-label" for="temaCena${i}">Cena ${i+1}</label><p class="suave">${e(c.real || c.narracao)}</p><select id="temaCena${i}" class="form-select tw:mb-2" data-tema-cena>${TEMAS.map(([k,v])=>`<option value="${k}" ${k===(h.temasRealistas?.[i] || sugerirTema(c))?'selected':''}>${v}</option>`).join('')}</select>`).join('')}
+  <button class="btn btn-verde" data-realista ${h.gerandoRealista?'disabled':''}>${h.gerandoRealista?'Gerando cenas…':'Gerar cenas realistas'}</button>
+  ${h.storyboard ? `<img class="img-fluid tw:mt-3" src="data:${e(h.storyboard.mime)};base64,${e(h.storyboard.dados)}" alt="${e(h.storyboard.alt)}"><p class="suave">Imagem fictícia gerada por IA. Confira a ordem e a correspondência com o texto original.</p>` : ''}</div>`;
+}
 function verHistoria() {
   const h = S.h; if (!h) return `<div class="tw:text-center tw:py-10 suave"><p>Escreva o hiperfoco e clique em Contar a história.</p></div>`;
   return `<h3 class="tw:mb-3">${e(h.titulo)}</h3>${fontesRag(h)}${h.ideia ? `<div class="bloco"><h3>A ideia do texto</h3><p>${e(h.ideia)}</p></div>` : ''}${h.fallback ? '<div class="alert alert-warning" role="status">IA indisponível. História por regras locais; revise antes de compartilhar.</div>' : ''}${h.ia ? '' : `<div class="alert alert-secondary">Esta é a versão simples, que lê o texto junto com o personagem. Para a história acontecer dentro do mundo de ${e(S.foco)}, ${S.conta ? 'ligue a IA e conte de novo' : 'peça a um professor ou responsável para preparar com a IA'}.</div>`}
   <div class="tw:grid tw:gap-2 tw:sm:grid-cols-2 tw:mb-4"><button class="btn btn-verde btn-lg" data-ver>${ic('play')}Assistir à história</button>${S.conta ? `<button class="btn btn-linha btn-lg" data-codigo>${ic('share-2')}Revisar e criar código</button>` : ''}</div>
-  ${S.conta && S.ilustracaoIa ? `<div class="bloco"><h3>Ilustração com Nano Banana 3</h3><p class="suave">Crie uma imagem opcional escolhendo um tema. O texto da história não é enviado ao Google. A imagem não é salva nem incluída no código compartilhado.</p><label for="temaImagem" class="form-label">Tema da imagem</label><select id="temaImagem" class="form-select tw:mb-2">${[['escola','Escola'],['livro','Livro'],['mochila','Mochila'],['relogio','Relógio'],['agua','Água'],['casa','Casa'],['natureza','Natureza'],['ciencia','Ciência'],['rotina','Rotina']].map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select><button class="btn btn-linha" data-ilustrar>Gerar ilustração</button>${h.ilustracao ? `<img class="img-fluid tw:mt-3" src="data:${e(h.ilustracao.mime)};base64,${e(h.ilustracao.dados)}" alt="${e(h.ilustracao.alt)}"><p class="suave">Imagem gerada por IA — revise antes de usar.</p>` : ''}</div>` : ''}
+  ${blocoHistoriaRealista(h)}
   <div class="tw:grid tw:gap-3">${h.cenas.map((c, i) => `<div class="livro"><div class="figs">${(c.figs.length ? c.figs : [null]).map(pic).join('')}</div><p>${forte(c.narracao)}</p>${real(c.real).replace('id="real"', '')}<button class="btn btn-linha" data-cena="${i}">${ic('volume-2')}Ouvir</button></div>`).join('')}</div>
   <div class="bloco tw:mt-3"><h3>O que o texto diz</h3>${h.fatos.map(s => `<p>${forte(s)}</p>`).join('')}</div>${h.falta.length ? `<div class="alert alert-warning">A história não citou: ${e(h.falta.join(', '))}.</div>` : ''}${h.demais.length ? `<div class="alert alert-warning">Atenção: há números que não estão no texto: ${e(h.demais.join(', '))}.</div>` : ''}${apoio()}<p class="suave tw:text-sm">História escrita por: ${e(h.autor)}. Leia antes de mostrar.</p>${CREDITO}`;
 }
@@ -95,14 +105,18 @@ function clique(ev) {
   else if (d.verbal) { S.verbal = d.verbal === '1'; direita(); } else if (d.le) { S.le = d.le === '1'; S.vista = S.le ? 'adaptado' : 'historia'; direita(); }
   else if (d.diz) falar(d.diz); else if (d.feito) { S.feitos.has(+d.feito) ? S.feitos.delete(+d.feito) : S.feitos.add(+d.feito); direita(); $('saida').querySelector(`[data-feito="${d.feito}"]`).focus(); }
   else if (d.passo) { calar(); if (d.passo > 0 && S.passo === S.r.passos.length - 1) { aviso('Você terminou todos os passos.'); S.passo = 0; } else S.passo += +d.passo; direita(); anunciar('Passo ' + (S.passo+1) + ' de ' + S.r.passos.length); }
-  else if ('ilustrar' in d) {
-    const h=S.h, conceito=$('temaImagem')?.value;
-    if(!h || !conceito || !confirm('Gerar uma imagem com o Google pode consumir a cota autorizada. Continuar?')) return;
-    ocupado(b,'Gerando ilustração…',async()=>{
-      const imagem=await api('POST','/ilustracao-ia',{conceito,estilo:'calmo',revisao:true});
-      if (S.h !== h) return;
-      if (!['image/png','image/jpeg'].includes(imagem.mime) || !/^[A-Za-z0-9+/=]+$/.test(imagem.dados || '') || imagem.dados.length>5600000) throw new Error('Imagem inválida.');
-      h.ilustracao=imagem; direita(); anunciar('Ilustração disponível para revisão.');
+  else if ('realista' in d) {
+    const h=S.h;
+    if (!h || h.gerandoRealista || !confirm('Confirme que os temas correspondem à história. A geração pode consumir a cota paga autorizada. Continuar?')) return;
+    const temas=[...$('dir').querySelectorAll('[data-tema-cena]')].map(s=>s.value);
+    h.temasRealistas=temas; h.gerandoRealista=true; h.storyboard=null;
+    ocupado(b,'Gerando cenas…',async()=>{
+      try {
+        const imagem=await api('POST','/historia-realista',corpoHistoriaRealista(temas));
+        if (S.h !== h) return;
+        if (!['image/png','image/jpeg'].includes(imagem.mime) || !/^[A-Za-z0-9+/=]+$/.test(imagem.dados || '') || imagem.dados.length>5600000) throw new Error('Imagem inválida.');
+        h.storyboard=imagem; anunciar('Cenas realistas disponíveis para revisão.');
+      } finally { h.gerandoRealista=false; if (S.h===h) direita(); }
     });
   }
   else if ('ver' in d) cinema($('cinema'), S.h); else if (d.cena) falar(falaDaCena(S.h, +d.cena)); else if ('codigo' in d) revisar();
@@ -113,7 +127,7 @@ function clique(ev) {
 function revisar() {
   const h = S.h;
   janela('Revisar a história', `<form id="fRev"><p>Corrija o que precisar. Não deixe nomes completos, telefone nem diagnóstico: quem tiver o código consegue abrir.</p><label class="form-label" for="rTit">Título</label><input class="form-control tw:mb-3" id="rTit" maxlength="160" required value="${e(h.titulo)}">${h.cenas.map((c, i) => `<fieldset class="bloco"><legend class="tw:text-base! tw:font-bold">Cena ${i + 1}</legend><textarea class="form-control" rows="2" maxlength="600" data-n="${i}" aria-label="Narração da cena ${i + 1}">${e(c.narracao)}</textarea><textarea class="form-control tw:mt-2" rows="2" maxlength="600" data-r="${i}" placeholder="Na vida real" aria-label="Na vida real, cena ${i + 1}">${e(c.real)}</textarea></fieldset>`).join('')}<div class="row g-3 align-items-end"><div class="col-sm-5"><label class="form-label" for="rDias">O código vale por</label><select class="form-select" id="rDias"><option value="1">1 dia</option><option value="7" selected>7 dias</option><option value="30">30 dias</option></select></div><div class="col-sm-7"><div class="form-check"><input class="form-check-input tw:mr-2" type="checkbox" id="rOk" required><label class="form-check-label" for="rOk">Li a história inteira e ela está certa.</label></div></div></div><button class="btn btn-verde btn-lg w-100 tw:mt-4" id="rBt">Criar código</button></form>`);
-  $('fRev').onsubmit = ev => { ev.preventDefault(); const f = ev.target; h.titulo = $('rTit').value; h.cenas.forEach((c, i) => { c.narracao = f.querySelector(`[data-n="${i}"]`).value; c.real = f.querySelector(`[data-r="${i}"]`).value; }); h.cenas = h.cenas.filter(c => c.narracao.trim());
+  $('fRev').onsubmit = ev => { ev.preventDefault(); const f = ev.target; h.titulo = $('rTit').value; h.cenas.forEach((c, i) => { c.narracao = f.querySelector(`[data-n="${i}"]`).value; c.real = f.querySelector(`[data-r="${i}"]`).value; }); h.cenas = h.cenas.filter(c => c.narracao.trim()); h.storyboard=null; h.temasRealistas=null;
     ocupado($('rBt'), 'Criando…', async () => { const r = await api('POST', '/historias', { titulo: h.titulo, ideia: h.ideia || '', dias: +$('rDias').value, revisada: $('rOk').checked, cenas: h.cenas.map(c => ({ narracao: c.narracao, real: c.real, figs: c.figs.slice(0, 3) })) }); direita(); mostrarCodigo(r); }); };
 }
 export function mostrarCodigo(r) { const link = location.origin + '/historia#' + r.codigo; janela('Código da história', `<div class="tw:text-center"><p>O aluno digita este código na entrada do site:</p><div class="codigo">${r.codigo}</div><p class="suave">Vale até ${new Date(r.expira).toLocaleDateString('pt-BR')}.</p><button class="btn btn-verde" id="cLink">${ic('copy')}Copiar o link</button></div>`); $('cLink').onclick = () => navigator.clipboard.writeText(link).then(() => aviso('Link copiado.'), () => aviso(link)); }

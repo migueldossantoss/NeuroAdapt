@@ -50,6 +50,8 @@ def test_nano_request_e_imagem_mock(monkeypatch):
     monkeypatch.setattr(nb.urllib.request,'build_opener',lambda *a:Opener())
     d=nb.gerar('livro','calmo')
     assert d['modelo']==nb.MODELO and d['mime']=='image/png' and base64.b64decode(d['dados'])==png
+    historia=nb.gerar_historia(['mochila','livro'])
+    assert historia['mime']=='image/png' and 'Cenas fictícias' in historia['alt']
     with pytest.raises(nb.Indisponivel): nb.gerar('dados pessoais','calmo')
 
 def test_dataset_separado_e_recusa_vazamento(tmp_path):
@@ -60,3 +62,21 @@ def test_dataset_separado_e_recusa_vazamento(tmp_path):
     d[-1]['grupo']=d[0]['grupo']
     arq=tmp_path/'teste.jsonl'; arq.write_text('\n'.join(json.dumps(x) for x in d))
     with pytest.raises(ValueError,match='Vazamento'): carregar(arq)
+
+def test_storyboard_ordenado_e_sem_texto_livre(monkeypatch):
+    def mock(prompt, alt, proporcao):
+        assert 'exatamente 3 painéis' in prompt
+        assert prompt.index('Painel 1: organizar uma mochila') < prompt.index('Painel 2: chegar à entrada de uma escola') < prompt.index('Painel 3: ler um livro aberto')
+        assert 'fotorrealista' in prompt and 'fictício' in prompt
+        assert proporcao == '16:9'
+        return {'alt':alt}
+    monkeypatch.setattr(nb,'_gerar',mock)
+    assert 'Cenas fictícias' in nb.gerar_historia(['mochila','escola','livro'])['alt']
+    for invalidos in ([], ['livro']*5, ['Nome Fictício'], ['livro',{}], 'livro'):
+        with pytest.raises(nb.Indisponivel): nb.gerar_historia(invalidos)
+
+def test_storyboard_sem_autorizacao_nao_acessa_rede(monkeypatch):
+    monkeypatch.setenv('NANO_BANANA_ATIVO','1')
+    monkeypatch.setenv('NANO_BANANA_CUSTO_AUTORIZADO','0')
+    monkeypatch.setattr(nb.urllib.request,'build_opener',lambda *a: pytest.fail('rede proibida'))
+    with pytest.raises(nb.Indisponivel): nb.gerar_historia(['escola'])

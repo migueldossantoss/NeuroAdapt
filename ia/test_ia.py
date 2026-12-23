@@ -170,3 +170,17 @@ def test_sem_fontes_quando_ia_falha_ou_desligada(monkeypatch):
             assert r.status_code == 200
             assert r.json()['fallback'] is ia
             assert r.json()['fontes'] == r.json()['rag'] == []
+
+
+def test_historia_realista_endpoint(monkeypatch):
+    import nano_banana as nb
+    chamados=[]
+    monkeypatch.setattr(nb,'gerar_historia',lambda temas: chamados.append(temas) or {'modelo':nb.MODELO,'mime':'image/png','dados':'ficticio','alt':'Cenas fictícias'})
+    corpo={'conceitos':['mochila','escola']}
+    assert TestClient(main.app).post('/historia-realista', json=corpo).status_code==403
+    for invalido in ({**corpo,'texto':'privado fictício'},{'conceitos':[]},{'conceitos':['texto livre']},{'conceitos':['livro']*5}):
+        assert c.post('/historia-realista',json=invalido).status_code==422
+    assert chamados==[]
+    r=c.post('/historia-realista',json=corpo)
+    assert r.status_code==200 and r.json()['modelo']==nb.MODELO
+    assert chamados==[['mochila','escola']]

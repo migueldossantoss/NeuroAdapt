@@ -82,15 +82,19 @@ api.post('/imagens', async (req, res) => {
   res.json(await imagens.executar(() => pedeIa('/imagens', corpo)));
 });
 
-const Ilustracao = z.object({ conceito: z.enum(['escola','livro','mochila','relogio','agua','casa','natureza','ciencia','rotina']), estilo: z.enum(['calmo','quadrinhos']), revisao: z.literal(true) });
-api.post('/ilustracao-ia', adulto, async (req,res) => {
+const TemaImagem = z.enum(['escola','livro','mochila','relogio','agua','casa','natureza','ciencia','rotina']);
+const Ilustracao = z.object({ conceito: TemaImagem, estilo: z.enum(['calmo','quadrinhos']), revisao: z.literal(true) }).strict();
+const HistoriaRealista = z.object({ conceitos: z.array(TemaImagem).min(1).max(4), revisao: z.literal(true) }).strict();
+const gerarImagem = (esquema, caminho) => async (req,res) => {
   if(!config.nanoBanana) return res.status(503).json({erro:'Geração de imagens não habilitada.'});
-  const {conceito,estilo} = valida(Ilustracao,req.body);
+  const {revisao: _, ...corpo} = valida(esquema,req.body);
   res.json(await ilustracoes.executar(async () => {
     if (!await reservar('ilustracao-conta',req.conta.id,86400,2) || !await reservar('ilustracao-global','global',86400,5)) throw Object.assign(Error('Limite diário de imagens atingido.'),{status:429});
-    return pedeIa('/ilustracao-ia',{conceito,estilo});
+    return pedeIa(caminho,corpo);
   }));
-});
+};
+api.post('/ilustracao-ia', adulto, gerarImagem(Ilustracao,'/ilustracao-ia'));
+api.post('/historia-realista', adulto, gerarImagem(HistoriaRealista,'/historia-realista'));
 
 /* ---- histórias com código ---- */
 const CORES = ['AZUL', 'VERDE', 'ROSA', 'ROXO', 'LARANJA', 'BRANCO', 'CINZA', 'DOURADO'];
