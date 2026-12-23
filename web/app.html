@@ -7,17 +7,26 @@
 </head>
 <body>
 <a class="atalho" href="#tela">Pular para o conteúdo</a>
-<nav aria-label="Navegação principal" class="navbar navbar-expand-xl">
-  <div class="container-fluid tw:gap-2 tw:flex-nowrap">
-    <a class="navbar-brand marca tw:flex tw:items-center tw:gap-2" href="/app"><img src="/icone.svg" width="30" height="30" alt=""><span class="tw:max-[480px]:hidden">NeuroAdapt</span></a>
-    <div class="offcanvas offcanvas-start" id="menu" tabindex="-1" aria-label="Menu"><div class="offcanvas-header"><b>Menu</b><button class="btn-close" data-bs-dismiss="offcanvas" aria-label="Fechar menu"></button></div><div class="offcanvas-body"><ul class="navbar-nav tw:mx-auto tw:gap-1" id="areas"></ul></div></div>
-    <div class="tw:flex tw:gap-2" id="acoes"></div>
-  </div>
-</nav>
-<main class="container-fluid tw:py-4 tw:max-w-[1900px]" id="tela" tabindex="-1"></main>
+<header class="barra-mobile d-lg-none">
+  <button type="button" class="btn btn-linha" id="abrirMenu" data-bs-toggle="offcanvas" data-bs-target="#menu" aria-controls="menu" aria-expanded="false" aria-label="Abrir menu"><span aria-hidden="true">☰</span> Menu</button>
+  <a class="navbar-brand marca marca-lateral" href="/app"><img src="/icone.svg" width="30" height="30" alt="">NeuroAdapt</a>
+</header>
+<div class="estrutura-app">
+  <aside class="offcanvas-lg offcanvas-start nav-lateral" id="menu" tabindex="-1" aria-label="Menu do NeuroAdapt">
+    <div class="cabecalho-lateral">
+      <a class="navbar-brand marca marca-lateral" href="/app"><img src="/icone.svg" width="32" height="32" alt="">NeuroAdapt</a>
+      <button type="button" class="btn-close d-lg-none" data-bs-dismiss="offcanvas" data-bs-target="#menu" aria-label="Fechar menu"></button>
+    </div>
+    <div class="offcanvas-body corpo-lateral">
+      <nav aria-label="Navegação principal"><ul class="nav flex-column" id="areas"></ul></nav>
+      <div class="acoes-laterais" id="acoes" aria-label="Configurações e conta"></div>
+    </div>
+    <p class="credito-lateral suave">Desenvolvido por <strong>Vector AI</strong></p>
+  </aside>
+  <main class="container-fluid tw:py-4 tw:max-w-[1900px]" id="tela" tabindex="-1"></main>
+</div>
 <div id="cinema"></div>
 <div id="estadoA11y" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true"></div>
 <div class="modal fade" id="janela" tabindex="-1" aria-labelledby="jTitulo"><div class="modal-dialog modal-dialog-scrollable modal-lg modal-fullscreen-sm-down"><div class="modal-content"><div class="modal-header"><h2 class="modal-title tw:text-2xl!" id="jTitulo"></h2><button class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button></div><div class="modal-body" id="jCorpo"></div></div></div></div>
 <div class="toast-container position-fixed bottom-0 start-50 translate-middle-x tw:p-4"><div class="toast" id="toast" aria-hidden="true"><div class="toast-body tw:text-base"></div></div></div>
-<footer class="container-fluid tw:text-center tw:py-4 suave">Desenvolvido por <strong>Vector AI</strong></footer>
 </body></html>
