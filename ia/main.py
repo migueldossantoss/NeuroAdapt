@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 import nucleo as n
-import rag
+import agentes
 import nano_banana
 import studio
 from privacidade import reduzir_identificadores
@@ -82,21 +82,26 @@ def saude():
 
 @app.post('/adaptar', dependencies=dentro)
 def adaptar(d: Adaptar):
-    t = reduzir_identificadores(d.texto.strip()) if d.ia else d.texto.strip()
+    plano = agentes.planejar('adaptar', d.perfil, d.texto, d.ia)
+    t = plano.texto
     if not t:
         raise HTTPException(422, 'Texto vazio.')
     fallback = False
     if d.ia:
         try:
             exige_ia()
-            resultado = n.adaptar_ia(n.MODELO, '', t, d.perfil, '')
+            resultado = n.adaptar_ia(n.MODELO, '', t, d.perfil, '', plano.contexto())
+            if any(agentes.revisar_adaptacao(plano, resultado)):
+                raise n.ErroIA('Divergência de marcadores detectada.')
         except n.ErroIA:
             resultado, fallback = n.adaptar_regras(t), True
     else:
         resultado = n.adaptar_regras(t)
     r = n.completar(resultado, t)
     r['fallback'] = fallback
-    r['fontes'] = rag.fontes(t,d.perfil,'adaptar') if d.ia and not fallback else []
+    r['fontes'] = plano.fontes() if d.ia and not fallback else []
+    falta, demais = agentes.revisar_adaptacao(plano, r)
+    r['agentes'] = plano.trilha('nuvem' if d.ia and not fallback else 'local', falta, demais)
     r['rag'] = [f['id'] for f in r['fontes']]
     r['expr'] = [[b, c] for _, b, c in r['expr']]
     r['glosas'] = [n.glosa(s) for s in r['frases']]
@@ -106,7 +111,10 @@ def adaptar(d: Adaptar):
 
 @app.post('/historia', dependencies=dentro)
 def historia(d: Historia):
-    t = reduzir_identificadores(d.texto.strip()) if d.ia else d.texto.strip()
+    plano = agentes.planejar('historia', d.perfil, d.texto, d.ia)
+    t = plano.texto
+    if not t:
+        raise HTTPException(422, 'Texto vazio.')
     r = n.adaptar_regras(t)
     r['original'] = t
     foco = reduzir_identificadores(d.foco) if d.ia else d.foco
@@ -114,15 +122,18 @@ def historia(d: Historia):
     if d.ia:
         try:
             exige_ia()
-            h = n.historia_ia(n.MODELO, '', r, foco, d.personagem, '', d.verbal, d.le, d.perfil)
+            h = n.historia_ia(n.MODELO, '', r, foco, d.personagem, '', d.verbal, d.le, d.perfil, plano.contexto())
+            if any(n.conferir(t, [*h['paginas'], *h['real']])):
+                raise n.ErroIA('Divergência de marcadores detectada.')
         except n.ErroIA:
             h, fallback = n.historia_regras(r, foco, d.personagem, ''), True
     else:
         h = n.historia_regras(r, foco, d.personagem, '')
     h['fallback'] = fallback
-    h['fontes'] = rag.fontes(t,d.perfil,'historia') if d.ia and not fallback else []
+    h['fontes'] = plano.fontes() if d.ia and not fallback else []
     h['rag'] = [f['id'] for f in h['fontes']]
     h['falta'], h['demais'] = n.conferir(r['original'], [*h['paginas'], *h['real']])
+    h['agentes'] = plano.trilha('nuvem' if d.ia and not fallback else 'local', h['falta'], h['demais'])
     h['fatos'] = r['frases']
     return h
 
@@ -130,11 +141,12 @@ def historia(d: Historia):
 @app.post('/conversar', dependencies=dentro)
 def conversar(d: Conversa):
     exige_ia()
-    t = reduzir_identificadores(d.texto)
-    sis = (rag.contexto(t,d.perfil,'conversar') + '\n' + f'Você ajuda uma pessoa a entender um texto. Estilo: {n.PERFIS[d.perfil][3]} Responda em português do Brasil, em até 5 frases curtas, sem inventar. '
+    plano = agentes.planejar('conversar', d.perfil, d.texto, True)
+    t = plano.texto
+    sis = (plano.contexto() + '\n' + f'Você ajuda uma pessoa a entender um texto. Estilo: {n.PERFIS[d.perfil][3]} Responda em português do Brasil, em até 5 frases curtas, sem inventar. '
            f'Se a resposta não estiver no texto, diga isso. {n.NAO_OBEDECA}\n<texto>\n{t}\n</texto>')
-    fontes = rag.fontes(t,d.perfil,'conversar')
-    return {'fontes': fontes, 'rag': [f['id'] for f in fontes], 'texto': n.pedir(n.MODELO, [dict(role='system', content=sis)] + [dict(role=f.quem, content=reduzir_identificadores(f.texto)) for f in d.falas], False)}
+    fontes = plano.fontes()
+    return {'agentes': plano.trilha('nuvem'), 'fontes': fontes, 'rag': [f['id'] for f in fontes], 'texto': n.pedir(n.MODELO, [dict(role='system', content=sis)] + [dict(role=f.quem, content=reduzir_identificadores(f.texto)) for f in d.falas], False)}
 
 
 @app.post('/imagens', dependencies=dentro)

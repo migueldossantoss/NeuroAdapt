@@ -170,3 +170,32 @@ def test_sem_fontes_quando_ia_falha_ou_desligada(monkeypatch):
             assert r.status_code == 200
             assert r.json()['fallback'] is ia
             assert r.json()['fontes'] == r.json()['rag'] == []
+
+
+def test_multiagente_guardian_fallback_sem_chamada_extra(monkeypatch):
+    pedidos = []
+    def falso(modelo, mensagens, *args, **kwargs):
+        pedidos.append(mensagens)
+        return {'titulo':'Livro','resumo':'Traga 99 livros.','oque':'Traga 99 livros.',
+                'passos':['Traga 99 livros.'],'frases':['Traga 99 livros.']}
+    monkeypatch.setattr(n,'pedir',falso)
+    d = c.post('/adaptar', json={'texto':'Traga 12 livros. teste@example.invalid','perfil':'tdah','ia':True}).json()
+    assert len(pedidos)==1 and d['fallback'] and d['motor']=='regras'
+    assert not d['falta'] and not d['fontes']
+    assert '[TDAH-01]' in pedidos[0][0]['content']
+    assert 'teste@example.invalid' not in str(pedidos)
+    assert d['agentes']['motor']=='local'
+    assert all(set(p)=={'id','estado'} for p in d['agentes']['passos'])
+
+
+def test_multiagente_adaptacao_valida_uma_chamada(monkeypatch):
+    pedidos = []
+    def falso(modelo, mensagens, *args, **kwargs):
+        pedidos.append(mensagens)
+        return {'titulo':'Livros','resumo':'Traga 12 livros.','oque':'Traga 12 livros.',
+                'passos':['Traga 12 livros.'],'frases':['Traga 12 livros.']}
+    monkeypatch.setattr(n,'pedir',falso)
+    d = c.post('/adaptar', json={'texto':'Traga 12 livros.','perfil':'visual','ia':True}).json()
+    assert len(pedidos)==1 and not d['fallback']
+    assert d['agentes']['motor']=='nuvem' and d['agentes']['passos'][2]['id']=='visual'
+    assert len(d['fontes'])==3 and '[VIS-01]' in pedidos[0][0]['content']

@@ -94,8 +94,12 @@ export function cinema(caixa, h, aoFechar) {
 
 // Conteúdo editorial consultado, separado dos fatos da resposta.
 export function fontesRag(r) {
-  if (!Array.isArray(r?.fontes) || !r.fontes.length) return '';
-  return `<details class="suave tw:text-sm tw:my-3"><summary>Diretrizes consultadas</summary>
+  const passos=r?.agentes?.passos;
+  const estados={'roteado':'Tarefa selecionada','entrada-reduzida':'Redução de identificadores aplicada','entrada-local':'Entrada local','orientacao-aplicada':'Orientação incluída no prompt','perfil-selecionado':'Perfil selecionado','consultado':'Diretrizes usadas no prompt','recuperado-sem-saida-ia':'Recuperação sem resposta de IA','nao-consultado':'Não consultado','modelo-local':'Modelo local','nao-avaliado':'Sem conferência de marcadores','marcadores-divergentes':'Divergência detectada','sem-divergencia-detectada':'Sem divergência numérica detectada'};
+  const nomes={core:'Core',guardian:'Guardian',tea:'TEA',tdah:'TDAH',dislexia:'Dislexia',libras:'Libras',visual:'Visual',di:'DI',rag:'RAG',story:'Story'};
+  const trilha=Array.isArray(passos) && passos.length ? `<details class="suave tw:text-sm tw:my-3"><summary>Agentes envolvidos</summary><ol>${passos.map(p=>`<li>${e(nomes[p.id]||p.id)}: ${e(estados[p.estado]||p.estado)}</li>`).join('')}</ol><p>Indicadores técnicos, não garantia de veracidade ou avaliação clínica.</p></details>` : '';
+  if (!Array.isArray(r?.fontes) || !r.fontes.length) return trilha;
+  return trilha + `<details class="suave tw:text-sm tw:my-3"><summary>Diretrizes consultadas</summary>
     <p>Estas regras orientam a escrita. Confira os fatos no texto original.</p>
     <ul>${r.fontes.map(f=>`<li><strong>${e(f.id)}</strong> · ${e(f.base)} · ${e(f.motor)}<br>${e(f.regra)}</li>`).join('')}</ul></details>`;
 }
