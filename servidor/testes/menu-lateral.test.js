@@ -78,7 +78,8 @@ test('privacidade precede o perfil fixo com nome, foto Google e iniciais de rese
   const html=web('app.html');
   assert.match(html,/id="acoes"[\s\S]+id="contaMenu"[\s\S]+credito-lateral/);
   const adulto=await iniciar({nome:'Pessoa Fictícia',foto:'https://lh3.googleusercontent.com/a/foto-ficticia=s96-c'},false);
-  assert.match(adulto.$('acoes').innerHTML,/Privacidade/);
+  assert.match(adulto.$('contaMenu').innerHTML,/Privacidade[\s\S]+id="aConta"/);
+  assert.doesNotMatch(adulto.$('acoes').innerHTML,/Privacidade/);
   assert.doesNotMatch(adulto.$('acoes').innerHTML,/id="aConta"/);
   assert.match(adulto.$('contaMenu').innerHTML,/avatar-conta[\s\S]+PF[\s\S]+<img src="https:\/\/lh3\.googleusercontent\.com\/a\/foto-ficticia=s96-c"[\s\S]+referrerpolicy="no-referrer"[\s\S]+Pessoa Fictícia/);
   const semFoto=await iniciar({nome:'Pessoa Fictícia',foto:'https://mau.invalid/foto.jpg'},false);
