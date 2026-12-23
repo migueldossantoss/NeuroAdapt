@@ -31,12 +31,13 @@ function painelBusca({avaliacao:a,grafo,dimensoes,motor}) {
 }
 
 export async function telaStudio(t) {
-  t.innerHTML = `<div id="studio" class="studio"><header class="studio-head"><div><h1>NeuroAdapt AI Studio</h1><p class="suave">Laboratório privado de IA educacional</p></div>${estado('Ensaios locais · sem chamadas comerciais')}</header><div class="studio-shell"><nav class="studio-nav" aria-label="Módulos do Studio"></nav><section class="studio-main" aria-label="Conteúdo do Studio" id="studio-main"><p role="status">Carregando inventário e experimentos…</p></section></div></div>`;
+  t.innerHTML = `<div id="studio" class="studio"><header class="studio-head"><div><h1>NeuroAdapt AI Studio</h1><p class="suave">Pesquisa, dados e avaliação de IA educacional</p></div>${estado('Laboratório local · sem ativação de provedores')}</header><div class="studio-shell"><nav class="studio-nav" aria-label="Módulos do Studio"></nav><section class="studio-main" aria-label="Conteúdo do Studio" id="studio-main"><p role="status">Carregando inventário e experimentos…</p></section></div></div>`;
   const raiz=$('studio'), area=$('studio-main'), nav=raiz.querySelector('.studio-nav');
   let secao='painel', catalogo, experimentos=[], atual=null, emExecucao=false, filtro='todos';
   const ativo=()=>raiz.isConnected && $('studio')===raiz;
   const total=()=>experimentos.reduce((n,x)=>n+x.resultado.checks.length,0);
   const aprovados=()=>experimentos.reduce((n,x)=>n+x.resultado.checks.filter(y=>y.ok).length,0);
+  const atalhos=()=>`<div class="studio-workflows">${SECOES.slice(1).map(([k,n,i])=>`<button type="button" class="v8-atalho" data-ir="${k}"><span class="v8-icone">${ic(i)}</span><strong>${e(n)}</strong>${ic('chevron-right')}</button>`).join('')}</div>`;
   const titulo=(t,s)=>`<h2 class="studio-h2">${e(t)}</h2><p class="suave">${e(s)}</p>`;
   const cardsModelos=()=>`<div class="studio-grid">${catalogo.modelos.map(m=>`<article class="studio-card"><div class="studio-card-top">${ic(m.tipo==='imagem'?'image':m.tipo==='treino'?'sliders-horizontal':'brain-circuit')}${estado(m.tipo)}</div><h3>${e(m.id)}</h3><p>${e(m.descricao)}</p><p class="suave">${e(m.estado)}</p></article>`).join('')}</div>`;
   function render(foco=true) {
@@ -46,6 +47,7 @@ export async function telaStudio(t) {
     if(secao==='painel') {
       area.innerHTML=titulo('Visão geral','Inventário de recursos e resultados do laboratório sintético.')+`
       <div class="studio-kpis">${item('Modelos e pipelines',catalogo.modelos.length)}${item('Diretrizes RAG',catalogo.rag.documentos.length)}${item('Exemplos fictícios',Object.values(catalogo.dataset.splits).reduce((a,b)=>a+b,0))}${item('Verificações aprovadas',total()?aprovados()+'/'+total():'Sem ensaios')}</div>
+      <div class="studio-panel"><h3>Módulos de pesquisa</h3>${atalhos()}</div>
       <div class="studio-panel"><h3>Laboratório de avaliação</h3><p>Execute testes de recuperação, adaptação, histórias e isolamento de contexto com dados predefinidos.</p><button class="btn btn-verde" data-ir="lab">${ic('play')}Abrir laboratório</button></div>
       <div class="studio-panel"><h3>Modelos e provedores</h3>${cardsModelos()}</div>`;
     } else if(secao==='modelos') {

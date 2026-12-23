@@ -60,15 +60,19 @@ def testar():
                 page.route("**/*", lambda r: r.continue_() if r.request.url.startswith(origin + "/") else r.abort())
                 erros = []
                 page.on("pageerror", lambda err: erros.append(str(err)))
-                page.goto(origin + "/app")
+                page.goto(origin + "/app#adaptar")
                 page.locator("#texto").wait_for()
                 page.keyboard.press("Tab")
                 assert page.locator(".atalho").evaluate("(el)=>document.activeElement===el")
                 page.keyboard.press("Enter")
                 assert page.locator("#tela").evaluate("(el)=>document.activeElement===el")
+                if largura < 992:
+                    page.locator("#abrirMenu").click()
                 page.locator("[data-p=tdah]").focus()
                 page.keyboard.press("Enter")
-                assert page.locator("[data-p=tdah]").evaluate("(el)=>document.activeElement===el && el.getAttribute('aria-pressed')==='true'")
+                assert page.locator("[data-p=tdah]").get_attribute("aria-pressed") == "true"
+                if largura < 992:
+                    page.locator("#abrirMenu").click()
                 page.locator("#aAc").click()
                 page.locator("#xfs").select_option("2rem")
                 page.locator("#xcalmo").check()

@@ -1,9 +1,10 @@
 import { $, api, ap, aparencia, calar, e, ic } from './base.js';
 import { S, aviso, PERFIS } from './estado.js';
+import { telaDashboard } from './dashboard.js';
 import { telaStudio } from './studio.js';
 import { telaAdaptar, perfis, selecionarPerfil } from './adaptar.js';
 import { desligar, telaAcess, telaAlunos, telaApresentacao, telaConta, telaConversar, telaHistorias, telaLibras, telaQuadro } from './areas.js';
-const AREAS = [['adaptar', 'Adaptar', 'layout-dashboard', telaAdaptar], ['historias', 'Histórias', 'book-heart', telaHistorias, 1], ['alunos', 'Alunos', 'users', telaAlunos, 1], ['conversar', 'Conversar', 'message-square', telaConversar, 1], ['quadro', 'Quadro', 'square-kanban', telaQuadro], ['libras', 'Câmera Libras', 'camera', telaLibras], ['apresentacao', 'Apresentação', 'monitor', telaApresentacao], ['studio','AI Studio','brain-circuit',telaStudio,2]];
+const AREAS = [['inicio', 'Início', 'house', telaDashboard], ['adaptar', 'Adaptar', 'layout-dashboard', telaAdaptar], ['historias', 'Histórias', 'book-heart', telaHistorias, 1], ['alunos', 'Alunos', 'users', telaAlunos, 1], ['conversar', 'NeuroAdapt AI', 'message-square', telaConversar, 1], ['quadro', 'Quadro', 'square-kanban', telaQuadro], ['libras', 'Câmera Libras', 'camera', telaLibras], ['apresentacao', 'Apresentação', 'monitor', telaApresentacao], ['studio','AI Studio','brain-circuit',telaStudio,2]];
 const vale = () => AREAS.filter(a => a[4] === 2 ? S.studio === true : !a[4] || S.conta); let area = '', navegacao = 0;
 try { localStorage.removeItem('neuroadapt_sinais'); } catch {}
 let moduloVisao;
