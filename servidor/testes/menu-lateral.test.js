@@ -8,15 +8,15 @@ const src = web('js/app.js').replace(/^import .+;$/gm, '');
 async function iniciar(conta, studio) {
   const eventos=new Map(), elementos=new Map(), chamados=[];
   let aberto=false;
-  for (const id of ['menu','abrirMenu','areas','acoes','aTema','aAc','aConta','tela','janela','cinema']) {
+  for (const id of ['menu','abrirMenu','areas','perfis','acoes','aTema','aAc','aConta','tela','janela','cinema']) {
     elementos.set(id,{innerHTML:'',classList:{contains:k=>id==='menu'&&k==='show'&&aberto},focus(){chamados.push('foco:'+id)},setAttribute(k,v){this[k]=v},addEventListener(k,fn,op){const l=eventos.get(k)||[];l.push({fn,once:op?.once});eventos.set(k,l)}});
   }
   const emitir=k=>{const listeners=eventos.get(k)||[];eventos.set(k,listeners.filter(x=>!x.once));listeners.forEach(x=>x.fn())};
   const $=id=>elementos.get(id);
   const ctx={$,
-    S:{},ap:{tema:'dark'},e:s=>String(s).replace(/</g,'&lt;'),ic:()=>'',api:async(_m,p)=>p==='/eu'?{conta,studio}:[],
+    S:{perfil:'tea'},PERFIS:{tea:[],tdah:[],dislexia:[],libras:[],visual:[],di:[]},ap:{tema:'dark'},e:s=>String(s).replace(/</g,'&lt;'),ic:()=>'',api:async(_m,p)=>p==='/eu'?{conta,studio}:[],
     aviso:msg=>assert.fail(msg),aparencia(){},calar(){},desligar(){},localStorage:{removeItem(){}},
-    telaAdaptar(){chamados.push('adaptar')},telaHistorias(){chamados.push('historias')},telaAlunos(){},telaConversar(){},telaQuadro(){chamados.push('quadro')},telaLibras(){},telaApresentacao(){},telaStudio(){},telaAcess(){chamados.push('acessibilidade')},telaConta(){chamados.push('conta')},
+    perfis(){chamados.push('perfis')},selecionarPerfil(k){chamados.push('perfil:'+k)},telaAdaptar(){chamados.push('adaptar')},telaHistorias(){chamados.push('historias')},telaAlunos(){},telaConversar(){},telaQuadro(){chamados.push('quadro')},telaLibras(){},telaApresentacao(){},telaStudio(){},telaAcess(){chamados.push('acessibilidade')},telaConta(){chamados.push('conta')},
     document:{querySelector:()=>({})},location:{hash:''},history:{replaceState(_s,_t,h){ctx.location.hash=h}},addEventListener(){},requestAnimationFrame:fn=>fn(),
     bootstrap:{Offcanvas:{getInstance:()=>({hide(){chamados.push('fechar');aberto=false;emitir('hidden.bs.offcanvas')}})}}
   };
@@ -56,4 +56,19 @@ test('drawer fecha antes de abrir acessibilidade e atualiza estado e foco',async
   m.$('areas').onclick({target:{closest:()=>({dataset:{a:'quadro'}})}});
   assert.match(m.$('areas').innerHTML,/data-a="quadro"[^>]*aria-current="page"/);
   assert.ok(m.chamados.includes('quadro'));
+});
+
+
+test('perfis estão no menu lateral; seleção de outra área abre Adaptar',async()=>{
+  const html=web('app.html'),adaptar=web('js/adaptar.js');
+  assert.match(html,/<aside[\s\S]+id="perfis"[\s\S]+<\/aside>/);
+  assert.doesNotMatch(adaptar,/id="perfis"/);
+  assert.match(adaptar,/aria-pressed="\$\{k === S.perfil\}"/);
+  const m=await iniciar(null,false);
+  m.$('areas').onclick({target:{closest:()=>({dataset:{a:'quadro'}})}});
+  await m.$('perfis').onclick({target:{closest:()=>({dataset:{p:'tdah'}})}});
+  assert.deepEqual(m.chamados.slice(-3),['adaptar','foco:tela','perfil:tdah']);
+  m.abrir();
+  await m.$('perfis').onclick({target:{closest:()=>({dataset:{p:'di'}})}});
+  assert.deepEqual(m.chamados.slice(-4),['fechar','foco:abrirMenu','perfil:di','foco:tela']);
 });

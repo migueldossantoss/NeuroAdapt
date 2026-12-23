@@ -8,8 +8,7 @@ const fora = () => S.foco ? [S.foco] : [];
 let vez = 0;
 
 export function telaAdaptar(t) {
-  t.innerHTML = `<div class="tw:flex tw:flex-wrap tw:gap-2 tw:mb-4" id="perfis" role="group" aria-label="Perfil"></div>
-  <div class="row g-3"><section class="col-lg-5"><div class="painel"><div class="tw:flex tw:justify-between tw:gap-3"><div><h1 class="tw:text-xl! tw:mb-1">Texto original</h1><p class="suave tw:text-sm tw:mb-0">Cole um edital, aviso, matéria da escola ou comunicado.</p></div><div class="tw:text-right tw:flex-none"><div class="suave tw:text-xs">Complexidade estimada</div><div class="mono tw:text-2xl tw:font-bold" id="comp">–</div></div></div>
+  t.innerHTML = `<div class="row g-3"><section class="col-lg-5"><div class="painel"><div class="tw:flex tw:justify-between tw:gap-3"><div><h1 class="tw:text-xl! tw:mb-1">Texto original</h1><p class="suave tw:text-sm tw:mb-0">Cole um edital, aviso, matéria da escola ou comunicado.</p></div><div class="tw:text-right tw:flex-none"><div class="suave tw:text-xs">Complexidade estimada</div><div class="mono tw:text-2xl tw:font-bold" id="comp">–</div></div></div>
   <textarea class="form-control tw:my-4" id="texto" aria-label="Texto original" maxlength="6000" spellcheck="false"></textarea><div class="suave mono tw:text-sm" id="conta"></div>
   ${S.conta ? `<div class="form-check form-switch tw:my-3 tw:flex tw:gap-3"><input class="form-check-input" type="checkbox" role="switch" id="ia" ${S.ia ? 'checked' : ''}><label class="form-check-label" for="ia">Usar IA generativa <span class="suave d-block tw:text-sm">O texto e o hiperfoco vão para o Groq. Não cole nomes, CPF, telefone nem diagnóstico.</span></label></div>` : ''}
   <div class="tw:flex tw:flex-wrap tw:gap-2 tw:mt-3"><button class="btn btn-verde" id="bAdaptar">${ic('wand-sparkles')}Adaptar</button><button class="btn btn-linha" id="bQuadro">${ic('square-kanban')}Enviar ao Quadro</button><button class="btn btn-linha" id="bLimpar">${ic('trash')}Limpar</button></div>
@@ -23,12 +22,16 @@ export function telaAdaptar(t) {
   contar(); perfis(); direita();
 }
 function contar() { const n = S.texto.trim() ? S.texto.trim().split(/\s+/).length : 0; $('conta').textContent = `${n} ${n === 1 ? 'palavra' : 'palavras'} · ${S.texto.length} de 6000 caracteres`; }
-function perfis() {
+export function perfis() {
   document.documentElement.style.setProperty('--perf', PERFIS[S.perfil][2]);
-  const restaurar = lembrarFoco($('perfis'));
-  $('perfis').innerHTML = Object.entries(PERFIS).map(([k, [n, s, cor]]) => `<button class="btn btn-linha rounded-pill" data-p="${k}" style="--cor:${cor}" aria-pressed="${k === S.perfil}"><i class="ponto"></i>${n} <span class="suave tw:font-normal">${s}</span></button>`).join('');
+  const grupo = $('perfis'), restaurar = lembrarFoco(grupo);
+  grupo.innerHTML = Object.entries(PERFIS).map(([k, [n, s, cor]]) => `<button type="button" class="btn btn-linha perfil-lateral" data-p="${k}" style="--cor:${cor}" aria-pressed="${k === S.perfil}"><span class="ponto" aria-hidden="true"></span><span><strong>${n}</strong><small class="suave">${s}</small></span></button>`).join('');
   restaurar('[aria-pressed=true]');
-  $('perfis').onclick = ev => { const b = ev.target.closest('[data-p]'); if (!b) return; S.perfil = b.dataset.p; S.vista = S.le ? 'adaptado' : 'historia'; perfis(); S.ia && S.r ? adaptar() : direita(); };
+}
+export function selecionarPerfil(k) {
+  if (!Object.hasOwn(PERFIS,k) || S.perfil === k) return;
+  S.perfil = k; S.vista = S.le ? 'adaptado' : 'historia';
+  perfis(); S.ia && S.r ? adaptar() : direita();
 }
 export async function adaptar() {
   if (!S.texto.trim()) return aviso('Cole um texto primeiro.');
