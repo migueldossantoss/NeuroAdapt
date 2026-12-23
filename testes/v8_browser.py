@@ -65,7 +65,7 @@ def run():
                 page.locator("#xfs").select_option("2rem")
                 page.locator("#janela .btn-close").click()
                 page.locator("#janela.show").wait_for(state="hidden")
-                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1"), "dashboard 200% overflow"
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1"), page.evaluate("""() => ({width:innerWidth,scroll:document.documentElement.scrollWidth,overflow:[...document.querySelectorAll('body *')].map(e=>[e.tagName,e.id,e.className?.baseVal??e.className,e.getBoundingClientRect().right]).filter(e=>e[3]>innerWidth+1).slice(0,12)})""")
                 # reset text scaling for the rest of the functional flow
                 if width<992: page.locator("#abrirMenu").click()
                 page.locator("#aAc").click()

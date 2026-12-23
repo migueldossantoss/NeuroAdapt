@@ -208,3 +208,14 @@ body{overflow-x:visible;line-height:var(--lh);letter-spacing:var(--ls);word-spac
 .studio-workflows .v8-atalho{min-height:4rem}
 @media(max-width:1199px){.v8-hero{grid-template-columns:1fr}}
 @media(max-width:575px){.v8-intro>.v8-icone-grande{display:none}.v8-msg{gap:.35rem}.v8-msg .fala{max-width:calc(100% - 2.35rem)}.v8-log{max-height:55vh}.v8-profile-actions>*{flex:1 1 auto}}
+/* Reflow a 200%: títulos e controles podem quebrar linha, inclusive no cabeçalho móvel. */
+.v8-dashboard,.v8-dashboard>*,.v8-intro>div,.v8-hero>div,.v8-chat-head>div{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.v8-dashboard .btn,.v8-chat .btn,.v8-profile .btn{min-width:0;overflow-wrap:anywhere}
+@media(max-width:1199px){.v8-hero{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:991.98px){
+  .barra-mobile{flex-wrap:wrap;padding:.5rem;gap:.5rem}
+  .barra-mobile>.marca-lateral{min-width:0;max-width:100%;overflow-wrap:anywhere}
+  .barra-mobile>.btn{flex:0 1 auto;min-width:0}
+  .cabecalho-lateral{flex-wrap:wrap}
+  .cabecalho-lateral .marca-lateral{min-width:0;max-width:100%;overflow-wrap:anywhere}
+}
