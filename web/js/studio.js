@@ -3,9 +3,9 @@ import { aviso, ocupado, PERFIS } from './estado.js';
 
 const SECOES = [
   ['painel','Visão geral','layout-dashboard'],['modelos','Model Studio','brain-circuit'],['dataset','Dataset Studio','database'],
-  ['rag','RAG Studio','network'],['treino','Training Studio','sliders-horizontal'],['lab','Evaluation & Research Lab','flask-conical']
+  ['rag','RAG Studio','network'],['agentes','Agent Studio','brain-circuit'],['treino','Training Studio','sliders-horizontal'],['lab','Evaluation & Research Lab','flask-conical']
 ];
-const TIPO = {rag:'Recuperação RAG',adaptacao:'Adaptação de texto',historia:'História por regras',seguranca:'Isolamento do contexto'};
+const TIPO = {rag:'Recuperação RAG',adaptacao:'Adaptação de texto',historia:'História por regras',seguranca:'Multiagentes e isolamento'};
 const op = (v,n) => `<option value="${e(v)}">${e(n)}</option>`;
 const descarga = (nome, conteudo, mime='application/json') => {
   const url=URL.createObjectURL(new Blob([conteudo],{type:mime}));
@@ -65,6 +65,11 @@ export async function telaStudio(t) {
     } else if(secao==='rag') {
       area.innerHTML=titulo('RAG Studio',`Base ${catalogo.rag.versao} · recuperação ${catalogo.rag.metodo}. Diretrizes editoriais, não evidência clínica.`)+painelBusca(catalogo.rag)+
       `<div class="studio-grid">${catalogo.rag.documentos.map(x=>`<article class="studio-card"><div class="studio-card-top">${estado(x.perfil)}</div><h3>${e(x.id)}</h3><p>${e(x.regra)}</p></article>`).join('')}</div><p class="tw:mt-3"><button class="btn btn-verde" data-ir="lab">Testar recuperação no laboratório</button></p>`;
+    } else if(secao==='agentes') {
+      const m=catalogo.multiagente;
+      area.innerHTML=titulo('Agent Studio','Orquestração determinística local com um único provedor de texto já configurado.')+
+        (m? `<div class="studio-panel"><h3>Fluxo de execução</h3><p>Core → Guardian → especialista selecionado → RAG → Story (quando necessário) → motor existente → Guardian.</p><p>Adaptação e conversa: uma chamada de geração; história: até duas, incluindo a correção já existente. Nenhuma chamada no laboratório.</p></div>
+        <div class="studio-grid">${m.agentes.map(a=>`<article class="studio-card"><h3>${e(a.nome)}</h3><p>${e(a.descricao)}</p></article>`).join('')}</div><p class="tw:mt-3"><button class="btn btn-verde" data-ir="lab" data-ensaio="seguranca">Testar fluxo com dados fictícios</button></p>`:'<p>Catálogo de agentes indisponível.</p>');
     } else if(secao==='treino') {
       area.innerHTML=titulo('Training Studio','Pipeline LoRA preparado para GPU local. Não há treinamento ou pesos ajustados neste ambiente.')+
       `<div class="studio-panel"><h3>Plano de treino local</h3><p>Utilize modelo aberto já disponível, CUDA e dependências locais. A amostra fictícia serve apenas para ensaio técnico.</p>
@@ -103,7 +108,7 @@ export async function telaStudio(t) {
   raiz.onclick=async ev=>{
     const b=ev.target.closest('button');if(!b)return;
     const d=b.dataset;
-    if(d.modulo||d.ir){secao=d.modulo||d.ir;render();nav.querySelector('[aria-current=page]')?.focus();return;}
+    if(d.modulo||d.ir){secao=d.modulo||d.ir;render();if(d.ensaio && $('studio-tipo')) $('studio-tipo').value=d.ensaio;nav.querySelector('[aria-current=page]')?.focus();return;}
     if(d.resultado){atual=experimentos.find(x=>x.id===d.resultado);render();return;}
     if(d.apagar && confirm('Apagar este resultado local?')) {
       await ocupado(b,'Apagando…',async()=>{await api('DELETE','/studio/experimentos/'+d.apagar);if(!ativo())return;experimentos=experimentos.filter(x=>x.id!==d.apagar);if(atual?.id===d.apagar)atual=null;render();anunciar('Experimento apagado.');});

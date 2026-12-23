@@ -12,6 +12,7 @@ SENT = []
 CAT = {"modelos":[{"id":"Modelo fictício","tipo":"texto","descricao":"Exemplo","estado":"local"}],
        "rag":{"versao":"teste","metodo":"lexical","documentos":[]},
        "dataset":{"versao":"teste","sha256":"abc","splits":{"train":1},"exemplos":{"train":[]}},
+       "multiagente":{"versao":"multi-agent-1","agentes":[{"id":"core","nome":"Core","descricao":"Roteamento local"}]},
        "cenarios":[]}
 class Local(SimpleHTTPRequestHandler):
     def log_message(self,*_): pass
@@ -27,7 +28,7 @@ class Local(SimpleHTTPRequestHandler):
     def do_POST(self):
         assert self.path=="/api/conversar", self.path
         SENT.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
-        self.json({"texto":"Resposta fictícia segura."})
+        self.json({"texto":"Resposta fictícia segura.","agentes":{"passos":[{"id":"core","estado":"roteado"}]}})
 
 def run():
     server=ThreadingHTTPServer(("127.0.0.1",0),functools.partial(Local,directory=ROOT))
@@ -78,6 +79,8 @@ def run():
                 page.locator("#msg").fill("Primeira pergunta")
                 page.locator("#bMsg").click()
                 page.get_by_text("Resposta fictícia segura.",exact=True).wait_for()
+                page.get_by_text("Agentes envolvidos",exact=True).click()
+                page.get_by_text("Core: Tarefa selecionada",exact=True).wait_for()
                 assert SENT[-1]["revisaoPrivacidade"] is True
                 assert SENT[-1]["texto"]=="Primeiro texto fictício."
                 if width==1440 and os.getenv("V8_SCREENSHOTS"): page.screenshot(path="/tmp/v8-chat.png")
@@ -94,7 +97,12 @@ def run():
                 nav("studio")
                 page.get_by_role("heading",name="Visão geral").wait_for()
                 if width==1440 and os.getenv("V8_SCREENSHOTS"): page.screenshot(path="/tmp/v8-studio.png")
-                page.locator(".studio-workflows [data-ir=dataset]").click()
+                page.locator(".studio-workflows [data-ir=agentes]").click()
+                page.get_by_role("heading",name="Agent Studio").wait_for()
+                page.get_by_role("heading",name="Core",exact=True).wait_for()
+                page.get_by_role("button",name="Testar fluxo com dados fictícios").click()
+                assert page.locator("#studio-tipo").input_value()=="seguranca"
+                page.locator(".studio-nav [data-modulo=dataset]").click()
                 page.get_by_role("heading",name="Dataset Studio").wait_for()
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth+1"), "studio overflow"
                 assert not errors, errors

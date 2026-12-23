@@ -30,7 +30,7 @@ export function telaConversar(t) {
     telaConversar(t);
     try {
       const r=await api('POST','/conversar',payload);
-      chat.falas.push({quem:'assistant',texto:r.texto.slice(0,2000),fontes:r.fontes});
+      chat.falas.push({quem:'assistant',texto:r.texto.slice(0,2000),fontes:r.fontes,agentes:r.agentes});
       chat.falas=chat.falas.slice(-40);
     } catch(x) { chat.falas.pop(); chat.rascunho=q; if (S.chat===chat) aviso(x.message); }
     finally { chat.pendente=false; if (S.chat===chat && $('chat-raiz')) { telaConversar(t); $('msg').focus(); } }

@@ -1,0 +1,7 @@
+# NeuroAdapt 9.0 — Multi-Agent Intelligence · Vector AI
+
+Fluxo síncrono e limitado, no mesmo processo Python. Core seleciona tarefa e perfil explicitamente; Guardian reduz identificadores antes do fluxo cloud; um dos seis especialistas acrescenta instruções editoriais; RAG recupera até três fontes locais; Story acrescenta orientação de separação de ficção; o motor atual gera a resposta. Guardian compara marcadores numéricos/datas e retorna ao motor local se detectar divergência em adaptação ou história cloud. Conversa não recebe certificação factual. Não existe memória compartilhada, autonomia de ferramentas ou múltiplos modelos independentes. O modo local continua com regras e apresentações acessíveis existentes.
+
+Não há alteração de cotas: adaptação e conversa usam uma geração; histórias mantêm sua correção opcional (até duas); o laboratório não faz chamadas externas. A trilha contém somente IDs e estados fixos, sem texto pessoal ou raciocínio interno. A redução de identificadores é heurística, não anonimização garantida; a revisão de marcadores não verifica todos os fatos, negações ou omissões semânticas.
+
+Agent Studio apresenta o catálogo e encaminha para o experimento sintético existente de segurança, ampliado com verificações de roteamento, privacidade, recuperação e revisão. Mantém proprietário autorizado e esquema de persistência existentes. Nenhuma migração, alteração OAuth, Neon, configuração Render, treinamento ou habilitação de serviços pagos.
